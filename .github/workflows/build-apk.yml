@@ -24,11 +24,8 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Generate temporary release signing key
         shell: bash
@@ -52,6 +49,9 @@ jobs:
             echo "ANDROID_KEY_ALIAS=drivingacademy"
             echo "ANDROID_KEY_PASSWORD=$key_password"
           } >> "$GITHUB_ENV"
+
+      - name: Grant gradlew permission
+        run: chmod +x gradlew
 
       - name: Build signed release APK
         run: ./gradlew --no-daemon assembleRelease
