@@ -1,0 +1,740 @@
+(() => {
+  "use strict";
+
+  const lessons = [
+    { title: "Cockpit Controls & Starting Off", short: "Seatbelt • gears • city speed • stop lines", goal: "Buckle up, select D and roll safely.", limit: 50, color: 0xb9f16a },
+    { title: "Turn Signals & Safe Lane Changing", short: "Blinkers • mirrors • lane discipline", goal: "Signal before changing lanes.", limit: 50, color: 0x70d9d4 },
+    { title: "Traffic Lights, Crosswalks & Signs", short: "Signals • stop sign • school zone • people", goal: "Approach the signal and obey the rules.", limit: 50, color: 0xf2be61 },
+    { title: "Parallel & Reverse Bay Parking", short: "Reverse gear • mirrors • precision", goal: "Use R and reverse into the marked bay.", limit: 10, color: 0x82a8ff },
+    { title: "Highway & Defensive Night Driving", short: "Following distance • rain • hazards", goal: "Keep space from traffic at highway speed.", limit: 80, color: 0xb896f6 }
+  ];
+  const $ = (id) => document.getElementById(id);
+  const menu = $("menu");
+  const hud = $("hud");
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x91b7cb);
+  scene.fog = new THREE.Fog(0x91b7cb, 55, 235);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 350);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.7));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  $("game").appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xd9f4ff, 0x526352, 2.2));
+  const sun = new THREE.DirectionalLight(0xffefd0, 3.2);
+  sun.position.set(-25, 38, -18);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -48; sun.shadow.camera.right = 48;
+  sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+  scene.add(sun);
+
+  const mat = (color, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const mats = {
+    road: mat(0x343a40), lane: mat(0xe6dca9), sidewalk: mat(0x828d8b),
+    grass: mat(0x728b6a), white: mat(0xe4ebeb), red: mat(0xd63d39),
+    yellow: mat(0xf0c44e), glass: new THREE.MeshStandardMaterial({ color: 0x213b4b, metalness: .45, roughness: .2 }),
+    tire: mat(0x161b20), rim: mat(0xa8b5bb, .25, .8), lamp: new THREE.MeshStandardMaterial({ color: 0xffe7ad, emissive: 0xffd770, emissiveIntensity: 1.4 }),
+    brakeLamp: new THREE.MeshStandardMaterial({ color: 0xff352e, emissive: 0xa41010, emissiveIntensity: .9 })
+  };
+  const box = (parent, x, y, z, w, h, d, material, cast = false) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true;
+    parent.add(mesh); return mesh;
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(210, 340), mats.grass);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.13, -100); ground.receiveShadow = true; scene.add(ground);
+  box(scene, 0, -0.04, -100, 13.2, .14, 340, mats.road);
+  for (const x of [-8.2, 8.2]) box(scene, x, .04, -100, 3.1, .25, 340, mats.sidewalk);
+  for (const x of [-4.38, 4.38]) box(scene, x, .015, -100, .11, .02, 340, mats.white);
+  for (const x of [-1.5, 1.5]) {
+    for (let z = 12; z > -280; z -= 10) box(scene, x, .02, z, .13, .025, 4.5, mats.lane);
+  }
+  if (activeLesson === 4) {
+    npcs.forEach((npc, index) => {
+      const gap = car.position.z - npc.position.z;
+      if (gap > 2.2 && gap < 8 && Math.abs(car.position.x - npc.position.x) < 1.5 &&
+        speed * .55 > npc.userData.speed + 20 && !followingAlerts.has(index)) {
+        followingAlerts.add(index);
+        violation("Following too closely. Ease off and leave a safe gap.", "lane", 8);
+      }
+      if (gap > 14) followingAlerts.delete(index);
+    });
+  }
+  if (activeLesson === 3) {
+    cones.forEach((cone) => {
+      if (Math.abs(cone.position.z - car.position.z) < 1.2 &&
+        Math.abs(cone.position.x - car.position.x) < 1.1 && speed > 1) {
+        violation("Cone touched. Slow down and realign before reversing.", "collision", 15);
+      }
+    });
+  }
+  function startMultiplayerDrive() {
+    driving = true;
+    activeLesson = -1;
+    currentGear = "D"; seatbeltOn = true; speed = 0; steering = 0;
+    car.position.set(0, 0, 0); car.rotation.y = 0;
+    turnSignalScore = speedScore = lightScore = laneScore = collisionScore = 100;
+    indicators = { left: false, right: false };
+    lastLane = 0;
+    $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+    scene.background.set(0x91b7cb); scene.fog.color.set(0x91b7cb); sun.intensity = 3.2;
+    scene.fog.near = 55; scene.fog.far = 235;
+    scene.children.find((child) => child.isHemisphereLight).intensity = 2.2;
+    rain.visible = false;
+    $("hud-lesson").textContent = `MULTIPLAYER • ROOM ${roomCode}`;
+    $("objective").textContent = "Drive together, respect the rules, and keep a clean score.";
+    $("limit").textContent = "80";
+    $("seatbelt").classList.add("on"); $("seatbelt").querySelector("b").textContent = "ON";
+    $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "D"));
+  }
+
+  function addCrosswalk(z) {
+    for (let i = -5; i <= 5; i++) box(scene, i * .78, .025, z, .48, .025, 2.6, mats.white);
+    box(scene, 0, .04, z - 2.5, 13.1, .025, .13, mats.yellow);
+  }
+  [-31, -107, -188].forEach(addCrosswalk);
+  function addSign(z, text, color, x = 7.05) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.055, .075, 2.7, 8), mat(0x788087, .38, .65));
+    pole.position.set(x, 1.35, z); pole.castShadow = true; scene.add(pole);
+    const group = new THREE.Group(); group.position.set(x, 2.75, z); scene.add(group);
+    const board = box(group, 0, 0, 0, .12, .82, 1.15, mat(color, .55));
+    board.userData.signText = text;
+    const canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 192;
+    const context = canvas.getContext("2d");
+    context.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = "#ffffff"; context.lineWidth = 9;
+    context.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
+    context.fillStyle = color === 0xf4f4eb || color === 0xf1c752 ? "#1c2933" : "#ffffff";
+    context.font = `900 ${text.length > 3 ? 45 : 76}px system-ui`;
+    context.textAlign = "center"; context.textBaseline = "middle";
+    context.fillText(text, canvas.width / 2, canvas.height / 2);
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.05, .72),
+      new THREE.MeshStandardMaterial({ map: texture, roughness: .8, side: THREE.DoubleSide }));
+    face.position.x = x > 0 ? -.066 : .066; face.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2;
+    group.add(face);
+    const poleBase = box(scene, x, .05, z, .28, .12, .28, mat(0x555e63));
+    return group;
+  }
+  addSign(-22, "50", 0xf4f4eb);
+  addSign(-74, "STOP", 0xcf413a, -7.05);
+  addSign(-133, "30", 0xf1c752);
+  addSign(-225, "80", 0xf4f4eb);
+  addSign(-34, "PED", 0x2674b9);
+  const traffic = new THREE.Group(); traffic.position.set(-5.1, 0, -98); scene.add(traffic);
+  box(traffic, 0, 3.4, 0, .14, 6.8, .14, mat(0x505d66));
+  box(traffic, 0, 5.7, -.1, 1.3, 2.7, .52, mat(0x20272d));
+  const signalLamps = [];
+  [-.72, 0, .72].forEach((y, index) => {
+    const light = new THREE.Mesh(new THREE.SphereGeometry(.22, 12, 12),
+      new THREE.MeshStandardMaterial({ color: [0xff3e34, 0xf2bb36, 0x53df7b][index], emissive: [0x9b0a08, 0x7e5100, 0x076526][index], emissiveIntensity: index === 0 ? 1.8 : .12 }));
+    light.position.set(0, 5.7 + y, .2); traffic.add(light); signalLamps.push(light);
+  });
+  const buildings = [];
+  for (let z = 15; z > -290; z -= 20) {
+    for (const side of [-1, 1]) {
+      const width = 5.5 + Math.random() * 4;
+      const height = 8 + Math.random() * 15;
+      const depth = 10 + Math.random() * 5;
+      const colors = [0xb8a99a, 0x879b9b, 0xc3baa6, 0x788b9d, 0xc49f7c];
+      const buildingMat = mat(colors[Math.floor(Math.random() * colors.length)]);
+      const building = new THREE.Group();
+      building.position.set(side * (13 + width / 2 + Math.random() * 4), height / 2 - .05, z - Math.random() * 5);
+      box(building, 0, 0, 0, width, height, depth, buildingMat, true);
+      const floors = Math.max(2, Math.floor(height / 3));
+      for (let floor = 1; floor < floors; floor++) {
+        for (let window = -1; window <= 1; window++) {
+          box(building, window * width * .27, -height / 2 + floor * 2.45, depth / 2 + .015, .74, .96, .045, mats.glass);
+        }
+      }
+      scene.add(building); buildings.push(building);
+      const treeX = side * 9.8;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.15, .25, 1.6, 7), mat(0x70553a));
+      trunk.position.set(treeX, .8, z - 8); scene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 1), mat(0x527e62));
+      crown.position.set(treeX, 2.2, z - 8); crown.castShadow = true; scene.add(crown);
+      const lamp = new THREE.Group(); lamp.position.set(side * 7.1, 0, z - 3); scene.add(lamp);
+      const metal = mat(0x3d4a51, .35, .7);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.055, .09, 5.6, 7), metal); post.position.y = 2.8; lamp.add(post);
+      box(lamp, -side * .55, 5.5, 0, 1.1, .08, .08, metal);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(.17, 8, 8), mats.lamp); glow.position.set(-side * 1.05, 5.45, 0); lamp.add(glow);
+    }
+  }
+
+  camera.position.set(0, 6, 13);
+  camera.lookAt(0, 0, -22);
+  const car = new THREE.Group(); scene.add(car);
+  const carBody = new THREE.Group(); car.add(carBody);
+  box(carBody, 0, .64, 0, 1.82, .68, 3.55, mat(0x2c9d91, .32, .28), true);
+  const hood = box(carBody, 0, .91, -1.07, 1.74, .22, 1.36, mat(0x45b8a6, .28, .32), true);
+  box(carBody, 0, 1.16, .38, 1.36, .72, 1.78, mat(0x208579, .3, .25), true);
+  box(carBody, 0, 1.19, -.53, 1.42, .59, .91, mats.glass);
+  box(carBody, 0, 1.2, 1.04, 1.43, .56, .8, mats.glass);
+  box(carBody, 0, 1.12, 1.85, 1.95, .16, .26, mat(0x263a40, .35, .5), true);
+  const wheels = [];
+  for (const side of [-1, 1]) {
+    const mirror = box(carBody, side * 1.02, 1.28, -.25, .29, .17, .35, mat(0x24887f, .28, .3), true);
+    mirror.rotation.y = side * .12;
+    for (const z of [-1.18, 1.17]) {
+      const wheel = new THREE.Group(); wheel.position.set(side * .93, .39, z); car.add(wheel);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(.39, .39, .24, 24), mats.tire);
+      tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .26, 12), mats.rim);
+      rim.rotation.z = Math.PI / 2; wheel.add(rim);
+      for (let spoke = 0; spoke < 5; spoke++) {
+        const bar = box(wheel, side * .137, 0, 0, .04, .34, .055, mats.rim);
+        bar.rotation.x = spoke * Math.PI / 5;
+      }
+      wheels.push(wheel);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const headlight = box(carBody, side * .61, .73, -1.79, .42, .21, .07, mats.lamp);
+    headlight.rotation.y = side * -.05;
+    box(carBody, side * .62, .72, 1.79, .38, .2, .06, mats.brakeLamp);
+  }
+  const dashboard = new THREE.Group(); dashboard.position.set(0, .84, -.7); car.add(dashboard);
+  box(dashboard, 0, .12, -.1, 1.6, .15, .45, mat(0x202b33));
+  const dashWheel = new THREE.Mesh(new THREE.TorusGeometry(.31, .045, 8, 24), mat(0x141b21, .4));
+  dashWheel.position.set(-.48, .46, -.18); dashboard.add(dashWheel);
+  const dashNeedle = new THREE.Mesh(new THREE.BoxGeometry(.018, .22, .025), mat(0xb9f16a));
+  dashNeedle.position.set(.48, .43, -.18); dashboard.add(dashNeedle);
+  const rpmNeedle = new THREE.Mesh(new THREE.BoxGeometry(.018, .18, .025), mat(0xf0c44e));
+  rpmNeedle.position.set(.76, .42, -.18); dashboard.add(rpmNeedle);
+  const dashboardSignals = ["left", "right"].map((side, index) => {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.055, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x64ec81, emissive: 0x28d858, emissiveIntensity: .05 }));
+    lamp.position.set(index === 0 ? -.75 : .75, .24, -.18); dashboard.add(lamp);
+    return lamp;
+  });
+  const headlightTarget = new THREE.Object3D(); headlightTarget.position.set(0, .1, -22); carBody.add(headlightTarget);
+  for (const side of [-1, 1]) {
+    const beam = new THREE.SpotLight(0xffe7ad, 35, 30, .34, .7, 1.5);
+    beam.position.set(side * .58, .76, -1.7); beam.target = headlightTarget; carBody.add(beam);
+  }
+  car.position.set(0, 0, 0);
+
+  function makeNpc(color, x, z, speed) {
+    const npc = new THREE.Group(); npc.position.set(x, 0, z); npc.userData.speed = speed;
+    box(npc, 0, .57, 0, 1.72, .64, 3.2, mat(color, .35, .15), true);
+    box(npc, 0, 1.03, .22, 1.31, .63, 1.65, mats.glass);
+    for (const side of [-1, 1]) for (const wz of [-1, 1]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .2, 16), mats.tire);
+      wheel.rotation.z = Math.PI / 2; wheel.position.set(side * .88, .34, wz * 1.05); npc.add(wheel);
+    }
+    scene.add(npc); return npc;
+  }
+  const npcs = [
+      makeNpc(0xd3a155, -2.1, -20, 38), makeNpc(0x7798c4, 2.1, -65, 44),
+      makeNpc(0xc86459, -2.1, -123, 34), makeNpc(0xd9d9d2, 2.1, -175, 42),
+      makeNpc(0xa98ac0, -2.1, -248, 48)
+  ];
+  const cones = [];
+  for (let i = 0; i < 6; i++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(.28, .7, 12), mat(0xf08a38));
+    cone.position.set(2.5 + (i % 2) * .75, .35, -204 - Math.floor(i / 2) * 2.8);
+    cone.castShadow = true; scene.add(cone); cones.push(cone);
+  }
+  // A parked bay and parallel curb give the final exercise visible alignment references.
+  for (const z of [-200, -215]) box(scene, 4.1, .035, z, 3.4, .035, .08, mats.white);
+  box(scene, 2.4, .035, -207.5, .08, .035, 15, mats.white);
+  box(scene, 5.8, .035, -207.5, .08, .035, 15, mats.white);
+  const rainPositions = new Float32Array(320 * 6);
+  for (let i = 0; i < rainPositions.length; i += 6) {
+    const x = (Math.random() - .5) * 32;
+    const y = Math.random() * 20;
+    const z = (Math.random() - .5) * 35;
+    rainPositions.set([x, y, z, x - .12, y - .65, z], i);
+  }
+  const rainGeometry = new THREE.BufferGeometry();
+  rainGeometry.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
+  const rain = new THREE.LineSegments(rainGeometry, new THREE.LineBasicMaterial({ color: 0xc3e2f0, transparent: true, opacity: .6 }));
+  rain.visible = false; scene.add(rain);
+
+  let activeLesson = -1;
+  let driving = false;
+  let currentGear = "P";
+  let seatbeltOn = false;
+  let steering = 0;
+  let steeringPointer = false;
+  let steeringMode = "wheel";
+  let cameraMode = "chase";
+  let speed = 0;
+  let distance = 0;
+  let indicators = { left: false, right: false };
+  let mirrorsChecked = { left: false, right: false };
+  let blinkClock = 0;
+  let signalVisible = true;
+  let lastLane = 0;
+  let stopLinePassed = false;
+  let stopAtLine = 0;
+  let lightViolation = false;
+  let currentLight = "red";
+  let elapsed = 0;
+  let toastTimer = 0;
+  let ruleToastTimer = 0;
+  let turnSignalScore = 100;
+  let speedScore = 100;
+  let lightScore = 100;
+  let laneScore = 100;
+  let collisionScore = 100;
+  let feedback = [];
+  const followingAlerts = new Set();
+  let gasPressed = false;
+  let brakePressed = false;
+  let arrowLeft = false;
+  let arrowRight = false;
+  let roomSocket = null;
+  let playerId = `driver-${Math.random().toString(36).slice(2, 8)}`;
+  let multiplayer = false;
+  let roomCode = "";
+  let remotePlayers = new Map();
+  let roomJoinTimer = null;
+
+  function renderLessons() {
+    $("lesson-list").innerHTML = lessons.map((lesson, index) => {
+      const done = localStorage.getItem(`academy.lesson.${index}`) === "done";
+      const unlocked = index === 0 || localStorage.getItem(`academy.lesson.${index - 1}`) === "done";
+      return `<button class="lesson-card" data-lesson="${index}" ${unlocked ? "" : "disabled"}>
+        <span class="lesson-number">0${index + 1}</span><span><span class="lesson-title">${lesson.title}</span><span class="lesson-subtitle">${lesson.short}</span></span>
+        <span class="lesson-state ${done ? "done" : ""}">${done ? "★ COMPLETE" : unlocked ? "START →" : "🔒"}</span></button>`;
+    }).join("");
+    const completed = lessons.filter((_, index) => localStorage.getItem(`academy.lesson.${index}`) === "done").length;
+    $("license-progress").style.width = `${completed * 20}%`;
+    $("license-label").textContent = completed === 5 ? "Full city license" : completed >= 3 ? "Provisional license" : completed >= 1 ? "Learner permit+" : "Learner permit";
+    document.querySelectorAll(".lesson-card").forEach((button) => button.addEventListener("click", () => startLesson(Number(button.dataset.lesson))));
+  }
+  renderLessons();
+
+  function tell(message, important = false) {
+    $("instructor-message").textContent = message;
+    $("instructor").style.opacity = "1";
+    toastTimer = important ? 5 : 3;
+  }
+  function toast(message, good = false) {
+    const element = $("rule-toast");
+    element.textContent = message;
+    element.classList.toggle("good", good);
+    element.classList.remove("hidden");
+    ruleToastTimer = 2.5;
+  }
+  function startLesson(index) {
+    activeLesson = index; driving = true;
+    currentGear = "P"; seatbeltOn = false; steering = 0; speed = 0;
+    distance = 0; elapsed = 0; stopLinePassed = false; stopAtLine = 0;
+    lightViolation = false; currentLight = "red";
+    turnSignalScore = speedScore = lightScore = laneScore = collisionScore = 100;
+    feedback = []; indicators = { left: false, right: false };
+    mirrorsChecked = { left: false, right: false };
+    followingAlerts.clear();
+    document.querySelectorAll(".mirror-control").forEach((button) => button.classList.remove("active"));
+    const night = index === 4;
+    scene.background.set(night ? 0x111c2e : 0x91b7cb);
+    scene.fog.color.set(night ? 0x111c2e : 0x91b7cb);
+    scene.fog.near = night ? 28 : 55; scene.fog.far = night ? 150 : 235;
+    sun.intensity = night ? .42 : 3.2;
+    scene.children.find((child) => child.isHemisphereLight).intensity = night ? .55 : 2.2;
+    rain.visible = night;
+    car.position.set(0, 0, 0); car.rotation.y = 0; lastLane = 0;
+    $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+    $("report").classList.add("hidden");
+    $("hud-lesson").textContent = `LESSON 0${index + 1}`;
+    $("objective").textContent = lessons[index].goal;
+    $("limit").textContent = lessons[index].limit;
+    $("seatbelt").classList.remove("on"); $("seatbelt").querySelector("b").textContent = "OFF";
+    $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "P"));
+    document.querySelectorAll(".round-control").forEach((button) => button.classList.remove("active"));
+    tell("Welcome! Fasten your seatbelt before moving.", true);
+  }
+  function stopDriving() {
+    driving = false; speed = 0; menu.classList.remove("hidden"); hud.classList.add("hidden");
+    if (roomSocket) leaveRoom();
+    multiplayer = false; $("multiplayer-hud").classList.add("hidden");
+    renderLessons();
+  }
+  $("exit-drive").addEventListener("click", stopDriving);
+  $("camera-toggle").addEventListener("click", () => {
+    cameraMode = cameraMode === "chase" ? "cockpit" : "chase";
+    $("camera-toggle").textContent = cameraMode === "chase" ? "CHASE CAM" : "COCKPIT CAM";
+  });
+  $("steering-toggle").addEventListener("click", () => {
+    steeringMode = steeringMode === "wheel" ? "buttons" : "wheel";
+    $("steering-zone").classList.toggle("hidden", steeringMode !== "wheel");
+    $("arrow-steering").classList.toggle("hidden", steeringMode !== "buttons");
+    $("steering-toggle").textContent = steeringMode === "wheel" ? "USE BUTTONS" : "USE WHEEL";
+  });
+  $("seatbelt").addEventListener("click", () => {
+    seatbeltOn = !seatbeltOn;
+    $("seatbelt").classList.toggle("on", seatbeltOn);
+    $("seatbelt").querySelector("b").textContent = seatbeltOn ? "ON" : "OFF";
+    tell(seatbeltOn ? "Seatbelt secured. Good habit, every trip." : "Please fasten your seatbelt before moving.", !seatbeltOn);
+  });
+  $("gears").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {
+    const next = button.dataset.gear;
+    if (speed > 4 && (next === "P" || next === "R")) { tell("Come to a complete stop before selecting Park or Reverse.", true); return; }
+    currentGear = next;
+    $("gears").querySelectorAll("button").forEach((item) => item.classList.toggle("selected", item === button));
+    tell(next === "D" ? "Drive selected. Check your mirrors and move when safe." : `Gear ${next} selected.`);
+  }));
+  function setIndicator(which) {
+    indicators[which] = !indicators[which];
+    const button = $(`signal-${which}`);
+    button.classList.toggle("active", indicators[which]);
+    tell(indicators[which] ? `${which === "left" ? "Left" : "Right"} signal on. Check mirrors before moving.` : "Signal cancelled.");
+  }
+  $("signal-left").addEventListener("click", () => setIndicator("left"));
+  $("signal-right").addEventListener("click", () => setIndicator("right"));
+  $("mirror-left").addEventListener("click", () => {
+    mirrorsChecked.left = true; $("mirror-left").classList.add("active"); tell("Left mirror checked. Scan the road before changing lanes.");
+  });
+  $("mirror-right").addEventListener("click", () => {
+    mirrorsChecked.right = true; $("mirror-right").classList.add("active"); tell("Right mirror checked. Scan the road before changing lanes.");
+  });
+  $("horn").addEventListener("click", () => { tell("Horn sounded. Use it only to warn others."); toast("BEEP!"); });
+  $("continue-menu").addEventListener("click", () => { $("report").classList.add("hidden"); stopDriving(); });
+
+  const steeringZone = $("steering-zone");
+  const steeringWheel = $("steering-wheel");
+  let dragStartX = 0;
+  let dragStartValue = 0;
+  let dragStartAngle = 0;
+  const pointerAngle = (event, rect) => Math.atan2(event.clientY - (rect.top + rect.height / 2), event.clientX - (rect.left + rect.width / 2));
+  const angleDelta = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+  steeringZone.addEventListener("pointerdown", (event) => {
+    event.preventDefault(); steeringPointer = true; dragStartX = event.clientX;
+    dragStartValue = steering; dragStartAngle = pointerAngle(event, steeringZone.getBoundingClientRect());
+    steeringZone.setPointerCapture(event.pointerId);
+  });
+  steeringZone.addEventListener("pointermove", (event) => {
+    if (!steeringPointer) return;
+    event.preventDefault();
+    const horizontal = (event.clientX - dragStartX) * 1.22;
+    const rotary = angleDelta(pointerAngle(event, steeringZone.getBoundingClientRect()), dragStartAngle) * 55;
+    steering = THREE.MathUtils.clamp(dragStartValue + (Math.abs(horizontal) > Math.abs(rotary) ? horizontal : rotary), -140, 140);
+    steeringWheel.style.transform = `rotate(${steering}deg)`;
+  });
+  const releaseSteering = () => { steeringPointer = false; };
+  steeringZone.addEventListener("pointerup", releaseSteering);
+  steeringZone.addEventListener("pointercancel", releaseSteering);
+
+  function holdButton(button, setter) {
+    button.addEventListener("pointerdown", (event) => { event.preventDefault(); setter(true); button.classList.add("active"); button.setPointerCapture(event.pointerId); });
+    const release = () => { setter(false); button.classList.remove("active"); };
+    button.addEventListener("pointerup", release); button.addEventListener("pointercancel", release); button.addEventListener("lostpointercapture", release);
+  }
+  holdButton($("gas"), (value) => { gasPressed = value; });
+  holdButton($("brake"), (value) => { brakePressed = value; });
+  holdButton($("steer-left"), (value) => { arrowLeft = value; });
+  holdButton($("steer-right"), (value) => { arrowRight = value; });
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat) return;
+    if (event.key === "ArrowUp" || event.key.toLowerCase() === "w") gasPressed = true;
+    if (event.key === "ArrowDown" || event.key.toLowerCase() === "s") brakePressed = true;
+    if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") arrowLeft = true;
+    if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") arrowRight = true;
+  });
+  window.addEventListener("keyup", (event) => {
+    if (event.key === "ArrowUp" || event.key.toLowerCase() === "w") gasPressed = false;
+    if (event.key === "ArrowDown" || event.key.toLowerCase() === "s") brakePressed = false;
+    if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") arrowLeft = false;
+    if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") arrowRight = false;
+  });
+
+  function violation(message, key, penalty) {
+    if (key === "speed" && speedScore > 0) speedScore = Math.max(0, speedScore - penalty);
+    if (key === "light" && lightScore > 0) lightScore = Math.max(0, lightScore - penalty);
+    if (key === "lane" && laneScore > 0) laneScore = Math.max(0, laneScore - penalty);
+    if (key === "collision" && collisionScore > 0) collisionScore = Math.max(0, collisionScore - penalty);
+    if (key === "signal" && turnSignalScore > 0) turnSignalScore = Math.max(0, turnSignalScore - penalty);
+    if (!feedback.includes(message)) feedback.push(message);
+    toast(message);
+  }
+  function checkRules(dt) {
+    const lesson = activeLesson < 0 ? { limit: 80 } : lessons[activeLesson];
+    if (speed > lesson.limit + 5) {
+      elapsed += dt;
+      if (elapsed > 0 && Math.floor(elapsed * 3) !== Math.floor((elapsed - dt) * 3)) violation(`Speeding: keep below ${lesson.limit} km/h.`, "speed", 2);
+    }
+    const nearStop = Math.abs(car.position.z + 30) < 1.1;
+    if (nearStop && speed < 2) { stopAtLine = Math.min(2, stopAtLine + dt); }
+    if (car.position.z < -31 && !stopLinePassed) {
+      stopLinePassed = true;
+      if (stopAtLine < .5) violation("You rolled through the stop line. Stop completely first.", "light", 20);
+      else { tell("Full stop at the line. Nice work."); lightScore = Math.min(100, lightScore + 5); }
+    }
+    if (car.position.z < -96 && car.position.z > -102) {
+      const cycle = (performance.now() / 1000) % 18;
+      currentLight = cycle < 7 ? "red" : cycle < 9 ? "yellow" : "green";
+      signalLamps.forEach((lamp, index) => {
+        const on = ["red", "yellow", "green"][index] === currentLight;
+        lamp.material.emissiveIntensity = on ? 1.8 : .12;
+      });
+      if (currentLight === "red" && speed > 3 && !lightViolation) {
+        lightViolation = true;
+        violation("Red light ahead. Stop before the crosswalk.", "light", 35);
+      }
+      if (currentLight === "green") lightViolation = false;
+    }
+    const lane = Math.round(car.position.x / 3);
+    if (lane !== lastLane && Math.abs(car.position.x) < 3.9) {
+      if (!indicators.left && !indicators.right) violation("Signal before changing lanes and check your mirrors.", "signal", 15);
+      else if (!mirrorsChecked[indicators.left ? "left" : "right"]) violation("Check the side mirror before changing lanes.", "lane", 12);
+      else { turnSignalScore = Math.min(100, turnSignalScore + 2); tell("Signal, mirror check and lane change. Good observation."); }
+      lastLane = lane;
+      indicators.left = false; indicators.right = false;
+      mirrorsChecked.left = false; mirrorsChecked.right = false;
+      $("mirror-left").classList.remove("active"); $("mirror-right").classList.remove("active");
+      $("signal-left").classList.remove("active"); $("signal-right").classList.remove("active");
+    }
+    if (Math.abs(car.position.x) > 5.15) {
+      car.position.x = Math.sign(car.position.x) * 5.15;
+      violation("Keep within the lane; the curb is not a driving lane.", "lane", 10);
+    }
+    if (speed > 3 && !seatbeltOn) {
+      collisionScore = Math.max(0, collisionScore - dt * 3);
+      if (!feedback.includes("Moving without a seatbelt.")) feedback.push("Moving without a seatbelt.");
+    }
+    if (activeLesson === 3 && car.position.z < -195) {
+      $("objective").textContent = currentGear === "R" ?
+        "Reverse into the bay, align within the lines, and stop." :
+        "Drive beyond the bay, then select R and reverse into it.";
+      const aligned = Math.abs(car.position.x - 4.1) < 1.1 &&
+        car.position.z < -200 && car.position.z > -216 && speed < 1 && currentGear === "R";
+      if (aligned) finishLesson();
+    }
+    if (activeLesson === 0 && car.position.z < -40 && stopLinePassed) finishLesson();
+    if (activeLesson === 1 && car.position.z < -60 && distance > 20) finishLesson();
+    if (activeLesson === 2 && car.position.z < -110 && stopLinePassed) finishLesson();
+    if (activeLesson === 4 && car.position.z < -140 && distance > 100) finishLesson();
+  }
+  function finishLesson() {
+    if (!driving || activeLesson < 0) return;
+    driving = false;
+    if (!seatbeltOn) collisionScore = Math.max(0, collisionScore - 25);
+    const total = Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5);
+    const stars = total >= 88 ? 3 : total >= 68 ? 2 : 1;
+    localStorage.setItem(`academy.lesson.${activeLesson}`, "done");
+    const rows = [
+      ["Blinker usage", turnSignalScore], ["Speed limit compliance", speedScore],
+      ["Traffic light respect", lightScore], ["Lane discipline", laneScore], ["Zero collisions & safe habits", collisionScore]
+    ];
+    $("score-rows").innerHTML = rows.map(([name, value]) => `<span>${name}</span><b>${value}/100</b>`).join("");
+    $("star-score").innerHTML = [1, 2, 3].map((star) => `<span class="${star <= stars ? "earned" : ""}">★</span>`).join("");
+    $("report-verdict").textContent = `${stars} star${stars > 1 ? "s" : ""} • ${total}/100 • ${stars === 3 ? "Excellent, exam-ready driving." : stars === 2 ? "Solid progress. Review the instructor notes." : "Keep practicing these road skills."}`;
+    $("feedback").textContent = feedback.length ? `Instructor feedback: ${feedback.slice(0, 4).join(" ")}` : "Instructor feedback: A calm, observant drive. You followed the road rules and handled the car with care.";
+    $("report").classList.remove("hidden");
+    $("multiplayer-hud").classList.add("hidden");
+  }
+  function updateCar(dt) {
+    if (steeringMode === "buttons") {
+      if (arrowLeft) steering = Math.max(-140, steering - 180 * dt);
+      else if (arrowRight) steering = Math.min(140, steering + 180 * dt);
+      else if (!steeringPointer) steering *= Math.max(0, 1 - dt * 2.6);
+      steeringWheel.style.transform = `rotate(${steering}deg)`;
+    } else if (!steeringPointer) {
+      steering *= Math.max(0, 1 - dt * 2.6);
+      steeringWheel.style.transform = `rotate(${steering}deg)`;
+    }
+    let throttle = gasPressed ? 1 : 0;
+    const direction = currentGear === "R" ? -1 : currentGear === "D" ? 1 : 0;
+    if (currentGear === "P" || currentGear === "N") throttle = 0;
+    const targetSpeed = throttle ? 108 : 0;
+    speed += (targetSpeed * throttle - speed) * dt * (throttle ? 1.05 : .3);
+    if (brakePressed) speed = Math.max(0, speed - 68 * dt);
+    if (speed < .25) speed = 0;
+    const kmh = speed * (activeLesson === 4 ? .95 : .55);
+    $("speed").textContent = Math.round(kmh);
+    const steeringForce = steering / 140;
+    const travel = speed * dt * (.55 / 3.6);
+    if (driving) {
+      car.position.z -= travel * direction;
+      car.position.x += steeringForce * dt * (1.1 + kmh / 36) * direction;
+      car.rotation.y = THREE.MathUtils.lerp(car.rotation.y, -steeringForce * .18 * direction, dt * 5);
+      distance += Math.abs(travel);
+      if (Math.abs(steeringForce) > .08) {
+        for (const wheel of wheels) { if (wheel.position.z < 0) wheel.rotation.y = -steeringForce * .38; }
+      }
+      wheels.forEach((wheel) => { wheel.children[0].rotation.x += travel * 2.4; wheel.children[1].rotation.x += travel * 2.4; });
+      if (kmh > Number(activeLesson < 0 ? 80 : lessons[activeLesson].limit)) {
+        // Rule scoring is evaluated below; this branch only leaves physics untouched.
+      }
+      npcs.forEach((npc) => {
+        npc.position.z -= npc.userData.speed / 3.6 * dt;
+        if (npc.position.z < -300) npc.position.z = 18 + Math.random() * 50;
+        if (Math.abs(npc.position.z - car.position.z) < 2.2 && Math.abs(npc.position.x - car.position.x) < 1.65 && speed > 0) {
+          speed = 0; violation("Collision! Leave a safe following distance.", "collision", 35);
+          car.position.z += 1.8;
+        }
+      });
+      checkRules(dt);
+    }
+    const blink = Math.floor(performance.now() / 430) % 2 === 0;
+    signalVisible = blink;
+    dashNeedle.rotation.z = -Math.min(kmh / 120, 1) * 2.3;
+    rpmNeedle.rotation.z = -Math.min(kmh / 150, 1) * 2.1;
+    dashWheel.rotation.z = steering * Math.PI / 180;
+    const indicatorsBlink = Math.floor(performance.now() / 430) % 2 === 0;
+    dashboardSignals.forEach((lamp, index) => {
+      const side = index === 0 ? "left" : "right";
+      lamp.material.emissiveIntensity = indicators[side] && indicatorsBlink ? 1.8 : .05;
+    });
+    if (rain.visible) {
+      rain.position.set(car.position.x, 0, car.position.z);
+      for (let i = 1; i < rainPositions.length; i += 3) {
+        rainPositions[i] -= 22 * dt;
+        if (rainPositions[i] < -1) rainPositions[i] = 15 + Math.random() * 8;
+      }
+      rainGeometry.attributes.position.needsUpdate = true;
+    }
+    blinkClock += dt;
+  }
+  function updateCamera(dt) {
+    const target = new THREE.Vector3();
+    if (cameraMode === "cockpit") {
+      target.set(car.position.x, 1.8, car.position.z + .42);
+      camera.position.lerp(target, 1 - Math.exp(-dt * 9));
+      camera.rotation.order = "YXZ";
+      camera.rotation.y = car.rotation.y;
+      camera.rotation.x = -.04;
+      dashboard.visible = true;
+    } else {
+      dashboard.visible = false;
+      target.set(car.position.x + steering * .008, 3.9, car.position.z + 8.6);
+      camera.position.lerp(target, 1 - Math.exp(-dt * 4.2));
+      const look = new THREE.Vector3(car.position.x, 1.15, car.position.z - 8);
+      camera.lookAt(look);
+    }
+  }
+
+  const remoteObjects = new Map();
+  function sendState() {
+    if (!roomSocket || roomSocket.readyState !== WebSocket.OPEN) return;
+    const payload = JSON.stringify({
+      type: "state", room: roomCode, id: playerId, name: $("player-name").value.trim() || "Driver",
+      x: car.position.x, z: car.position.z, speed: Math.round(speed * .55), clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5)
+    });
+    roomSocket.send(payload);
+  }
+  function createRemote(id, name) {
+    if (remoteObjects.has(id)) return remoteObjects.get(id);
+    const object = makeNpc(0x6a83c3, 0, 0, 0);
+    const label = document.createElement("div");
+    label.className = "nameplate";
+    label.textContent = name;
+    document.body.appendChild(label);
+    const entry = { object, label, name, speed: 0, clean: 100 };
+    remoteObjects.set(id, entry); return entry;
+  }
+  function onRoomMessage(event) {
+    let message;
+    try { message = JSON.parse(event.data); } catch (_) { return; }
+    if (message.type !== "state" || message.room !== roomCode || message.id === playerId) return;
+    const remote = createRemote(String(message.id), String(message.name || "Driver").slice(0, 20));
+    remote.name = String(message.name || "Driver").slice(0, 20);
+    remote.object.position.x = Number(message.x) || 0;
+    remote.object.position.z = Number(message.z) || 0;
+    remote.speed = Number(message.speed) || 0;
+    remote.clean = Number(message.clean) || 0;
+    refreshLeaderboard();
+  }
+  function refreshLeaderboard() {
+    const players = [{ name: $("player-name").value.trim() || "You", clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5), local: true }];
+    remoteObjects.forEach((player) => players.push({ name: player.name, clean: player.clean, local: false }));
+    players.sort((a, b) => b.clean - a.clean);
+    $("player-count").textContent = `${players.length} DRIVER${players.length === 1 ? "" : "S"}`;
+    $("leaderboard").innerHTML = players.map((player, index) => `<div>${index + 1}${index === 0 ? "ST" : index === 1 ? "ND" : "TH"} / ${players.length} &nbsp; ${player.name} <b>${player.clean}</b></div>`).join("");
+    remoteObjects.forEach((player) => {
+      const projected = player.object.position.clone(); projected.y += 1.8; projected.project(camera);
+      player.label.style.left = `${(projected.x * .5 + .5) * innerWidth}px`;
+      player.label.style.top = `${(-projected.y * .5 + .5) * innerHeight}px`;
+      player.label.style.display = projected.z < 1 ? "block" : "none";
+    });
+  }
+  function leaveRoom() {
+    if (roomJoinTimer) clearInterval(roomJoinTimer);
+    roomJoinTimer = null;
+    if (roomSocket) { roomSocket.close(); roomSocket = null; }
+    if (window.AcademyNative) window.AcademyNative.leaveRoom();
+    remoteObjects.forEach((player) => { scene.remove(player.object); player.label.remove(); });
+    remoteObjects.clear();
+    multiplayer = false;
+  }
+  window.onRoomReady = (host, port, error) => {
+    if (error || !host) { $("room-status").textContent = error || "Unable to join this room."; $("join-room").disabled = false; return; }
+    const url = `ws://${host}:${port}`;
+    $("room-status").textContent = `Room found. Connecting to ${host}…`;
+    let attempts = 0;
+    const connect = () => {
+      attempts++;
+      try {
+        roomSocket = new WebSocket(url);
+        roomSocket.onopen = () => {
+          clearInterval(roomJoinTimer); roomJoinTimer = null;
+          roomSocket.send(JSON.stringify({ type: "join", room: roomCode, id: playerId, name: $("player-name").value.trim() || "Driver" }));
+          $("room-status").textContent = "Connected. Your friends are joining!";
+          $("room-dialog").classList.add("hidden");
+          multiplayer = true; $("multiplayer-hud").classList.remove("hidden");
+          $("room-label").textContent = `ROOM ${roomCode}`;
+          startMultiplayerDrive();
+        };
+        roomSocket.onmessage = onRoomMessage;
+        roomSocket.onerror = () => {
+          if (attempts >= 5) { clearInterval(roomJoinTimer); $("room-status").textContent = "Connection failed. Check that both devices share the same Wi-Fi or hotspot."; $("join-room").disabled = false; }
+        };
+        roomSocket.onclose = () => { if (multiplayer) { $("room-status").textContent = "Room connection lost."; multiplayer = false; } };
+      } catch (_) { if (attempts >= 5) $("room-status").textContent = "WebSocket connection failed."; }
+    };
+    connect();
+    roomJoinTimer = setInterval(() => {
+      if (roomSocket && roomSocket.readyState === WebSocket.OPEN) { clearInterval(roomJoinTimer); roomJoinTimer = null; return; }
+      if (attempts < 5) connect(); else { clearInterval(roomJoinTimer); roomJoinTimer = null; $("join-room").disabled = false; }
+    }, 900);
+  };
+  $("multiplayer-open").addEventListener("click", () => { $("room-dialog").classList.remove("hidden"); $("room-code").focus(); });
+  $("room-close").addEventListener("click", () => { $("room-dialog").classList.add("hidden"); });
+  $("room-code").addEventListener("input", (event) => { event.target.value = event.target.value.replace(/\D/g, "").slice(0, 4); });
+  $("join-room").addEventListener("click", () => {
+    roomCode = $("room-code").value;
+    if (!/^\d{4}$/.test(roomCode)) { $("room-status").textContent = "Enter exactly four digits for your room code."; return; }
+    if (!window.AcademyNative) { $("room-status").textContent = "Local multiplayer requires the Android app."; return; }
+    $("join-room").disabled = true;
+    $("room-status").textContent = "Looking for that room on your local network…";
+    window.AcademyNative.joinRoom(roomCode, $("player-name").value.trim() || "Driver");
+  });
+  $("room-dialog").addEventListener("click", (event) => { if (event.target === $("room-dialog")) $("room-dialog").classList.add("hidden"); });
+
+  let lastTime = performance.now();
+  let stateSendTimer = 0;
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(.05, (now - lastTime) / 1000 || 0);
+    lastTime = now;
+    updateCar(dt);
+    updateCamera(dt);
+    if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $("instructor").style.opacity = ".76"; }
+    if (ruleToastTimer > 0) { ruleToastTimer -= dt; if (ruleToastTimer <= 0) $("rule-toast").classList.add("hidden"); }
+    if (indicators.left || indicators.right) {
+      const on = Math.floor(now / 430) % 2 === 0;
+      $("signal-left").classList.toggle("blinking", indicators.left && on);
+      $("signal-right").classList.toggle("blinking", indicators.right && on);
+    }
+    if (multiplayer) {
+      stateSendTimer += dt;
+      if (stateSendTimer > .12) { stateSendTimer = 0; sendState(); refreshLeaderboard(); }
+    }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+  window.addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.7));
+  });
+})();

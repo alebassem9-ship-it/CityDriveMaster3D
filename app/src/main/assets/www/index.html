@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#09111c">
+  <title>Driving Academy 3D</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="controls.css">
+</head>
+<body>
+  <div id="game"></div>
+  <div id="menu" class="screen">
+    <div class="menu-copy">
+      <div class="eyebrow"><span class="live-dot"></span> OFFLINE DRIVING SCHOOL</div>
+      <h1>Driving Academy <em>3D</em></h1>
+      <p>Build real road sense, one safe mile at a time.</p>
+      <button id="multiplayer-open" class="button button-outline">◎ &nbsp; MULTIPLAYER DRIVING CITY</button>
+      <div class="license-progress">
+        <div><span>YOUR LICENSE</span><b id="license-label">Learner permit</b></div>
+        <div class="progress-track"><i id="license-progress"></i></div>
+      </div>
+    </div>
+    <div class="lesson-panel">
+      <div class="panel-heading"><div><span class="eyebrow">THE ROAD AHEAD</span><h2>Driving curriculum</h2></div><span class="small-label">5 LESSONS</span></div>
+      <div id="lesson-list" class="lesson-list"></div>
+    </div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <button class="glass-button" id="exit-drive">← MENU</button>
+      <div class="lesson-tag"><span class="live-dot"></span><div><small id="hud-lesson">LESSON 1</small><b id="objective">Fasten your seatbelt</b></div></div>
+      <div class="speed-card"><strong id="speed">0</strong><span>KM/H</span><i>LIMIT <b id="limit">50</b></i></div>
+      <button class="glass-button camera-toggle" id="camera-toggle">CHASE CAM</button>
+    </div>
+    <div id="instructor" class="instructor"><span>INSTRUCTOR</span><b id="instructor-message">Welcome! Fasten your seatbelt before moving.</b></div>
+    <div class="rule-toast hidden" id="rule-toast"></div>
+    <div class="bottom-hud">
+      <div class="left-controls">
+        <button class="round-control" id="signal-left" aria-label="Left turn signal">↰<small>LEFT</small></button>
+        <button class="round-control" id="signal-right" aria-label="Right turn signal">↱<small>RIGHT</small></button>
+        <button class="round-control mirror-control" id="mirror-left" aria-label="Check left mirror">◁<small>MIRROR</small></button>
+        <button class="round-control mirror-control" id="mirror-right" aria-label="Check right mirror">▷<small>MIRROR</small></button>
+        <button class="round-control horn" id="horn">♫<small>HORN</small></button>
+      </div>
+      <div class="steering-zone" id="steering-zone"><div id="steering-wheel"><span class="wheel-spoke s1"></span><span class="wheel-spoke s2"></span><span class="wheel-hub">DA</span></div></div>
+      <div class="arrow-steering hidden" id="arrow-steering"><button id="steer-left">◀</button><button id="steer-right">▶</button></div>
+      <div class="control-stack">
+        <button id="steering-toggle" class="tiny-toggle">USE BUTTONS</button>
+        <div class="gear-panel"><span>GEAR</span><div id="gears"><button data-gear="P">P</button><button data-gear="R">R</button><button data-gear="N">N</button><button class="selected" data-gear="D">D</button></div></div>
+        <button id="seatbelt" class="seatbelt-control">▰ &nbsp; SEATBELT <b>OFF</b></button>
+      </div>
+      <div class="pedals">
+        <button id="brake" class="pedal brake"><i></i><b>BRAKE</b></button>
+        <button id="gas" class="pedal gas"><i></i><b>GAS</b></button>
+      </div>
+    </div>
+    <div class="multiplayer-hud hidden" id="multiplayer-hud"><span id="room-label">ROOM 0000</span><b id="player-count">1 DRIVER</b><div id="leaderboard"></div></div>
+    <div class="report-screen hidden" id="report">
+      <div class="report-card">
+        <div class="eyebrow">DRIVING ACADEMY • TEST COMPLETE</div><h2>Driving Test Report Card</h2>
+        <div class="star-score" id="star-score">☆☆☆</div><div class="report-verdict" id="report-verdict">Practice makes a safer driver.</div>
+        <div id="score-rows" class="score-rows"></div>
+        <div class="instructor-feedback" id="feedback"></div>
+        <button id="continue-menu" class="button button-primary">CONTINUE TO ACADEMY</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop hidden" id="room-dialog">
+    <div class="room-card">
+      <button id="room-close" class="close-button" aria-label="Close">×</button>
+      <div class="eyebrow">SAME WI-FI OR MOBILE HOTSPOT</div><h2>Drive together.</h2>
+      <p>No account. No internet. Just enter the same room code.</p>
+      <label for="player-name">DRIVER NAME</label><input id="player-name" maxlength="20" placeholder="City Driver" value="Driver">
+      <label for="room-code">4-DIGIT ROOM CODE</label><input id="room-code" inputmode="numeric" maxlength="4" placeholder="1234">
+      <button id="join-room" class="button button-primary">JOIN ROOM</button>
+      <div id="room-status" class="room-status">The first driver creates the room automatically.</div>
+    </div>
+  </div>
+
+  <div id="rotate-hint"><span>↻</span><b>Rotate your device to landscape</b></div>
+  <script src="vendor/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
