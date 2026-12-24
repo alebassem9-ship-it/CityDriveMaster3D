@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#09111c">
+  <link rel="icon" href="data:,">
   <title>Driving Academy 3D</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="controls.css">
@@ -11,6 +12,11 @@
 </head>
 <body>
   <div id="game"></div>
+  <div id="player-summary" class="player-summary">
+    <span class="currency-pill"><b>G</b> <strong id="gold-count">120</strong></span>
+    <span class="driver-badge"><b id="summary-name">Driver</b><small id="summary-car">Toyota Corolla</small></span>
+    <span class="currency-pill"><b>C</b> <strong id="coin-count">500</strong></span>
+  </div>
   <div id="menu" class="screen">
     <div class="menu-copy">
       <label class="language-picker" for="language-select"><span data-i18n="language">🌐 Language</span>
@@ -32,18 +38,73 @@
     </div>
     <div class="lesson-panel">
       <div class="panel-heading"><div><span class="eyebrow" data-i18n="roadAhead">THE ROAD AHEAD</span><h2 data-i18n="curriculum">Driving curriculum</h2></div><span class="small-label" data-i18n="fiveLessons">5 LESSONS</span></div>
+      <div class="curriculum-switch"><button class="selected" id="lessons-tab">Driving School</button><button id="career-tab">Career • 9 Challenges</button></div>
       <div id="lesson-list" class="lesson-list"></div>
+      <div id="career-list" class="career-list hidden"></div>
     </div>
+  </div>
+  <nav id="main-tabs" class="main-tabs" aria-label="Main menu">
+    <button id="profile-tab">◉ <span>Profile &amp; Car</span></button>
+    <button id="garage-tab">🚘 <span>Garage &amp; Upgrades</span></button>
+    <button id="store-tab">◈ <span>Coin Store</span></button>
+    <button id="settings-tab">⚙ <span>Settings</span></button>
+    <button id="launch-drive" class="launch-drive" aria-label="Launch driving">▷▷▷</button>
+  </nav>
+
+  <div class="dialog-backdrop hidden" id="setup-dialog">
+    <section class="setup-card" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <div class="setup-heading"><div><span class="eyebrow">DRIVER PROFILE • STARTER GARAGE</span><h2 id="setup-title">Driver &amp; Starter Car Setup</h2></div>
+        <button id="setup-close" class="close-button" aria-label="Close">×</button></div>
+      <div class="setup-fields">
+        <label for="setup-name">01 &nbsp; DRIVER NAME</label><input id="setup-name" maxlength="20" autocomplete="name" placeholder="Your driver name">
+        <label for="car-name">02 &nbsp; TYPE ANY REAL CAR</label><input id="car-name" list="car-suggestions" maxlength="48" placeholder="Try BMW M3, Volvo FH Truck…">
+        <datalist id="car-suggestions"></datalist>
+      </div>
+      <div class="gallery-heading"><b>Or choose a starter car</b><span>Tap a car to select it • Leave the field blank for Corolla</span></div>
+      <div id="starter-gallery" class="starter-gallery"></div>
+      <div class="setup-footer"><span id="setup-selection">Selected: Toyota Corolla</span><button id="save-setup" class="button button-primary">SAVE DRIVER &amp; CAR</button></div>
+    </section>
+  </div>
+
+  <div class="dialog-backdrop hidden" id="garage-dialog">
+    <section class="garage-card" role="dialog" aria-modal="true" aria-labelledby="garage-title">
+      <button class="close-button" data-close="garage-dialog" aria-label="Close">×</button>
+      <span class="eyebrow">YOUR CITY GARAGE</span><h2 id="garage-title">Garage &amp; Upgrades</h2>
+      <p><b id="garage-car-name">Toyota Corolla</b> · Condition <strong id="condition-value">100%</strong></p>
+      <div class="garage-actions"><button id="repair-car">Repair · 25 C</button><label>Paint <input id="paint-color" type="color" value="#3b9c8a"></label></div>
+      <div id="upgrade-grid" class="upgrade-grid"></div>
+    </section>
+  </div>
+  <div class="dialog-backdrop hidden" id="store-dialog">
+    <section class="garage-card small-dialog"><button class="close-button" data-close="store-dialog" aria-label="Close">×</button>
+      <span class="eyebrow">CITY DRIVE STORE</span><h2>Coins &amp; Gold</h2><p>Earn coins by completing lessons and career challenges.</p>
+      <div class="store-balance"><span>Gold <b id="store-gold">120 G</b></span><span>Coins <b id="store-coins">500 C</b></span></div>
+      <button class="button button-primary" data-close="store-dialog">BACK TO GARAGE</button></section>
+  </div>
+  <div class="dialog-backdrop hidden" id="settings-dialog">
+    <section class="garage-card small-dialog"><button class="close-button" data-close="settings-dialog" aria-label="Close">×</button>
+      <span class="eyebrow">DRIVING PREFERENCES</span><h2>Settings</h2>
+      <label class="setting-row">Language <select id="settings-language"></select></label>
+      <label class="setting-row">Music <input type="checkbox" checked></label><label class="setting-row">SFX <input type="checkbox" checked></label>
+      <label class="setting-row">Controls <select id="settings-control"><option value="wheel">Steering wheel</option><option value="buttons">Arrow buttons</option></select></label>
+      <label class="setting-row">Sensitivity <input id="settings-sensitivity" type="range" min="50" max="150" value="100"></label></section>
   </div>
 
   <div id="hud" class="hidden">
     <div class="hud-top">
       <button class="glass-button" id="exit-drive" data-i18n="menu">← MENU</button>
       <div class="lesson-tag"><span class="live-dot"></span><div><small id="hud-lesson">LESSON 1</small><b id="objective">Fasten your seatbelt</b></div></div>
-      <div class="speed-card"><strong id="speed">0</strong><span>KM/H</span><i><span data-i18n="limit">LIMIT</span> <b id="limit">50</b></i></div>
-      <button class="glass-button camera-toggle" id="camera-toggle" data-i18n="chaseCam">CHASE CAM</button>
     </div>
+    <div class="drive-meta"><button class="glass-button camera-toggle" id="camera-toggle" aria-label="Change camera">📷</button>
+      <div class="drive-stats"><span>TIME <b id="drive-timer">00:00</b></span><span>FUEL <b id="fuel-value">F</b></span><span class="lane-track"><i id="lane-progress"></i></span><span>LANE</span></div>
+      <div class="speed-card"><strong id="speed">0</strong><span>KM/H</span><i><span data-i18n="limit">LIMIT</span> <b id="limit">50</b></i></div></div>
+    <div class="drive-gear gear-panel"><span data-i18n="gear">GEAR</span><div id="gears"><button data-gear="P">P</button><button data-gear="R">R</button><button data-gear="N">N</button><button class="selected" data-gear="D">D</button></div></div>
     <div id="instructor" class="instructor"><span data-i18n="instructor">INSTRUCTOR</span><b id="instructor-message">Welcome! Fasten your seatbelt before moving.</b></div>
+    <div id="cockpit-dashboard" class="cockpit-dashboard">
+      <b id="dashboard-model">TOYOTA COROLLA</b><span class="dashboard-gauge"><i id="dashboard-needle"></i></span><span id="dashboard-speed">0 km/h</span>
+      <button id="dash-left" aria-label="Left blinker">◀</button><button id="dash-right" aria-label="Right blinker">▶</button><button id="dash-hazard" aria-label="Hazard lights">△</button>
+      <span class="fuel-gauge">F <i><b id="dashboard-fuel"></b></i> E</span>
+    </div>
     <div class="rule-toast hidden" id="rule-toast"></div>
     <div class="bottom-hud">
       <div class="left-controls">
@@ -57,18 +118,20 @@
       <div class="arrow-steering hidden" id="arrow-steering"><button id="steer-left">◀</button><button id="steer-right">▶</button></div>
       <div class="control-stack">
         <button id="steering-toggle" class="tiny-toggle" data-i18n="useButtons">USE BUTTONS</button>
-        <div class="gear-panel"><span data-i18n="gear">GEAR</span><div id="gears"><button data-gear="P">P</button><button data-gear="R">R</button><button data-gear="N">N</button><button class="selected" data-gear="D">D</button></div></div>
         <button id="seatbelt" class="seatbelt-control"><span data-i18n="seatbelt">▰ &nbsp; SEATBELT</span> <b>OFF</b></button>
       </div>
       <div class="pedals">
         <button id="brake" class="pedal brake"><i></i><b data-i18n="brake">BRAKE</b></button>
         <button id="gas" class="pedal gas"><i></i><b data-i18n="gas">GAS</b></button>
       </div>
+      <div class="turn-navigation" id="turn-navigation"><span>↱</span><b>70m</b></div>
+      <div class="lane-arrows" aria-hidden="true">⬆　⬆　⬆</div>
     </div>
     <div class="multiplayer-hud hidden" id="multiplayer-hud"><span id="room-label">ROOM 0000</span><b id="player-count">1 DRIVER</b><div id="leaderboard"></div></div>
     <div class="report-screen hidden" id="report">
       <div class="report-card">
         <div class="eyebrow" data-i18n="testComplete">DRIVING ACADEMY • TEST COMPLETE</div><h2 data-i18n="reportCard">Driving Test Report Card</h2>
+        <div class="report-driver" id="report-driver"></div>
         <div class="star-score" id="star-score">☆☆☆</div><div class="report-verdict" id="report-verdict">Practice makes a safer driver.</div>
         <div id="score-rows" class="score-rows"></div>
         <div class="instructor-feedback" id="feedback"></div>
@@ -92,6 +155,7 @@
   <div id="rotate-hint"><span>↻</span><b data-i18n="rotateHint">Rotate your device to landscape</b></div>
   <script src="vendor/three.min.js"></script>
   <script src="translations.js"></script>
+  <script src="carBuilder.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
