@@ -68,6 +68,10 @@ html[dir="rtl"] .license-progress>div:first-child{direction:rtl}
 .small-dialog>.button{width:100%;margin-top:12px}
 .store-balance span{padding:10px;border:1px solid #32485c;border-radius:6px;color:#becbd7}
 .store-balance b{display:block;color:var(--lime)}
+.coin-packs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.coin-packs button{display:flex;flex-direction:column;gap:4px;padding:11px 7px;border:1px solid #53677a;border-radius:6px;background:#18283a}
+.coin-packs button>b{color:var(--lime);font-size:11px}
+.coin-packs button>small{color:#bbc8d6;font-size:9px}
 .setting-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #2b3c50;font-size:11px;color:#c5d2de}
 .setting-row select{max-width:180px;padding:6px;background:#0a1725;color:#fff;border:1px solid #455b70;border-radius:4px}
 .report-driver{margin:5px 0;color:var(--lime);font-size:11px;font-weight:800}

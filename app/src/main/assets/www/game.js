@@ -200,6 +200,16 @@
   let carBody = carCatalog.build(THREE, selectedCar, profileName || "DRIVER", carPaint ? Number.parseInt(carPaint.slice(1), 16) : undefined);
   car.add(carBody);
   let wheels = carBody.userData.wheels;
+  const navigationArrow = new THREE.Group();
+  const navigationArrowMaterial = new THREE.MeshStandardMaterial({
+    color: 0xbcf36a, emissive: 0x347a24, emissiveIntensity: 1.7, roughness: .3, metalness: .12
+  });
+  const arrowStem = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, 1, 10), navigationArrowMaterial);
+  arrowStem.rotation.x = -Math.PI / 2; arrowStem.position.z = -.48; navigationArrow.add(arrowStem);
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(.34, .58, 4), navigationArrowMaterial);
+  arrowHead.rotation.x = -Math.PI / 2; arrowHead.position.z = -1.13; navigationArrow.add(arrowHead);
+  navigationArrow.visible = false;
+  scene.add(navigationArrow);
   const dashboard = new THREE.Group(); dashboard.position.set(0, .84, -.7); car.add(dashboard);
   box(dashboard, 0, .12, -.1, 1.6, .15, .45, mat(0x202b33));
   const dashWheel = new THREE.Mesh(new THREE.TorusGeometry(.31, .045, 8, 24), mat(0x141b21, .4));
@@ -473,6 +483,13 @@
   });
   $("garage-tab").addEventListener("click", () => $("garage-dialog").classList.remove("hidden"));
   $("store-tab").addEventListener("click", () => $("store-dialog").classList.remove("hidden"));
+  document.querySelectorAll(".coin-packs button").forEach((button) => button.addEventListener("click", () => {
+    const cost = Number(button.dataset.goldCost), reward = Number(button.dataset.coinReward);
+    if (gold < cost) { toast("Not enough gold for this coin pack."); return; }
+    gold -= cost; coins += reward;
+    localStorage.setItem("academy.gold", gold); localStorage.setItem("academy.coins", coins);
+    renderBalances();
+  }));
   $("settings-tab").addEventListener("click", () => {
     $("settings-control").value = steeringMode;
     $("settings-dialog").classList.remove("hidden");
@@ -696,7 +713,8 @@
     if (key === "lane" && laneScore > 0) laneScore = Math.max(0, laneScore - penalty);
     if (key === "collision" && collisionScore > 0) collisionScore = Math.max(0, collisionScore - penalty);
     if (key === "collision") {
-      carCondition = Math.max(0, carCondition - Math.max(1, Math.round(penalty / 5)));
+      const durabilityLevel = Math.min(10, Number(upgradeLevels.Durability) || 0);
+      carCondition = Math.max(0, carCondition - Math.max(1, Math.round((penalty / 5) * (1 - durabilityLevel * .06))));
       localStorage.setItem("academy.condition", carCondition);
       renderBalances();
     }
@@ -848,9 +866,14 @@
     let throttle = gasPressed ? 1 : 0;
     const direction = currentGear === "R" ? -1 : currentGear === "D" ? 1 : 0;
     if (currentGear === "P" || currentGear === "N") throttle = 0;
-    const targetSpeed = throttle ? 72 + carBody.userData.spec.speed * .55 : 0;
+    if (fuelPercent <= 0) throttle = 0;
+    const engineLevel = Math.min(10, Number(upgradeLevels.Engine) || 0);
+    const brakeLevel = Math.min(10, Number(upgradeLevels.Brake) || 0);
+    const tireLevel = Math.min(10, Number(upgradeLevels.Tire) || 0);
+    const fuelLevel = Math.min(10, Number(upgradeLevels.Fuel) || 0);
+    const targetSpeed = throttle ? 72 + carBody.userData.spec.speed * .55 + engineLevel * 4 : 0;
     speed += (targetSpeed * throttle - speed) * dt * (throttle ? 1.05 : .3);
-    if (brakePressed) speed = Math.max(0, speed - 68 * dt * (selectedCareer === 7 ? .42 : 1));
+    if (brakePressed) speed = Math.max(0, speed - 68 * dt * (1 + brakeLevel * .08) * (selectedCareer === 7 ? .42 : 1));
     if (speed < .25) speed = 0;
     const kmh = speed * (activeLesson === 4 ? .95 : .55);
     $("speed").textContent = Math.round(kmh);
@@ -858,7 +881,7 @@
     if (selectedCareer === 3 && Math.abs(steering) > 65 && kmh > 20) driftSeconds += dt;
     if (driving) {
       driveSeconds += dt;
-      fuelPercent = Math.max(0, fuelPercent - (gasPressed ? dt * .025 : dt * .004));
+      fuelPercent = Math.max(0, fuelPercent - (gasPressed ? dt * .025 : dt * .004) * Math.max(.35, 1 - fuelLevel * .06));
       $("drive-timer").textContent = `${String(Math.floor(driveSeconds / 60)).padStart(2, "0")}:${String(Math.floor(driveSeconds % 60)).padStart(2, "0")}`;
       $("fuel-value").textContent = fuelPercent > 66 ? "F" : fuelPercent > 25 ? "½" : "E";
       $("lane-progress").style.height = `${Math.min(100, (Math.abs(car.position.z) / 220) * 100)}%`;
@@ -870,7 +893,7 @@
     const travel = speed * dt * (.55 / 3.6);
     if (driving) {
       car.position.z -= travel * direction;
-      car.position.x += steeringForce * dt * (.8 + kmh / 45) * (carBody.userData.spec.handling / 75) * direction;
+      car.position.x += steeringForce * dt * (.8 + kmh / 45) * (carBody.userData.spec.handling / 75) * (1 + tireLevel * .06) * direction;
       car.rotation.y = THREE.MathUtils.lerp(car.rotation.y, -steeringForce * .18 * direction, dt * 5);
       distance += Math.abs(travel);
       if (Math.abs(steeringForce) > .08) {
@@ -908,10 +931,14 @@
       }
       rainGeometry.attributes.position.needsUpdate = true;
     }
+    navigationArrow.visible = driving;
+    navigationArrow.position.set(car.position.x, 3, car.position.z - 2.5);
+    navigationArrow.rotation.y = car.rotation.y;
     blinkClock += dt;
   }
   function updateCamera(dt) {
     const target = new THREE.Vector3();
+    const comfortLevel = Math.min(10, Number(upgradeLevels.Comfort) || 0);
     if (cameraMode === "cockpit") {
       target.set(car.position.x, 1.8, car.position.z + .42);
       camera.position.lerp(target, 1 - Math.exp(-dt * 9));
@@ -927,7 +954,7 @@
     } else {
       dashboard.visible = false;
       target.set(car.position.x + steering * .008, 3.9, car.position.z + 8.6);
-      camera.position.lerp(target, 1 - Math.exp(-dt * 4.2));
+      camera.position.lerp(target, 1 - Math.exp(-dt * (4.2 + comfortLevel * .15)));
       const look = new THREE.Vector3(car.position.x, 1.15, car.position.z - 8);
       camera.lookAt(look);
     }
