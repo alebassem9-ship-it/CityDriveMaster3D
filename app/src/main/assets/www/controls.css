@@ -1,0 +1,4 @@
+.rule-toast.good{background:#153c30ee;border-color:#70d9a0;color:#d4ffe4}
+.round-control.blinking{color:var(--lime);box-shadow:0 0 15px #bcf36a55}
+.nameplate{position:fixed;z-index:2;transform:translate(-50%,-100%);padding:4px 7px;border-radius:4px;background:#0b1725dd;border:1px solid #bcf36a;color:#eaf7d8;font-size:9px;font-weight:800;pointer-events:none;white-space:nowrap}
+.arrow-steering:not(.hidden){display:flex}
