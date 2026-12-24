@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1">
+      <stop stop-color="#142f55"/>
+      <stop offset="1" stop-color="#061326"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.9" y2="1">
+      <stop stop-color="#fff0a1"/>
+      <stop offset=".42" stop-color="#e9b94d"/>
+      <stop offset="1" stop-color="#9d6424"/>
+    </linearGradient>
+    <linearGradient id="car" x2="0" y2="1">
+      <stop stop-color="#ecf7ff"/>
+      <stop offset=".45" stop-color="#9bb6d2"/>
+      <stop offset="1" stop-color="#385675"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#56c9ff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#56c9ff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-.3" y="-.3" width="1.6" height="1.8">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dy="9"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="248" r="206" fill="url(#glow)"/>
+  <path d="M256 37 425 103v132c0 111-69 184-169 238C156 419 87 346 87 235V103z" fill="#061326" stroke="url(#gold)" stroke-width="15"/>
+  <path d="M256 62 402 119v113c0 93-54 156-146 209-92-53-146-116-146-209V119z" fill="none" stroke="#f9d977" stroke-opacity=".32" stroke-width="4"/>
+  <path d="M146 302c8-47 23-82 48-113 13-16 34-26 62-26s49 10 62 26c25 31 40 66 48 113l-18 44H164z" fill="url(#car)" stroke="#f6d77b" stroke-width="7" stroke-linejoin="round" filter="url(#shadow)"/>
+  <path d="m205 207 18-21c8-9 17-13 33-13s25 4 33 13l18 21-17 54h-68z" fill="#173957" stroke="#d8e8f3" stroke-width="5" stroke-linejoin="round"/>
+  <path d="m214 213 13-17c7-8 13-10 29-10s22 2 29 10l13 17-13 39h-58z" fill="#58b9e4" fill-opacity=".7"/>
+  <path d="M158 294h196M175 322h162" stroke="#f4d36d" stroke-width="9" stroke-linecap="round"/>
+  <path d="M157 282h38v17h-45zM317 282h38l7 17h-45z" fill="#dff5ff"/>
+  <path d="M193 337h126l-12 30h-102z" fill="#0b1728" stroke="#bd9441" stroke-width="5"/>
+  <path d="M222 348h68" stroke="#e9c65d" stroke-width="8" stroke-linecap="round"/>
+  <g transform="translate(362 111)" stroke="#f6d77b" stroke-width="7">
+    <rect x="0" y="0" width="47" height="113" rx="18" fill="#071321"/>
+    <circle cx="23.5" cy="25" r="10" fill="#ff5551" stroke="none"/>
+    <circle cx="23.5" cy="56" r="10" fill="#ffd057" stroke="none"/>
+    <circle cx="23.5" cy="87" r="10" fill="#5bea91" stroke="none"/>
+    <path d="M24 113v31" fill="none"/>
+  </g>
+  <g transform="translate(117 365)" fill="none" stroke="url(#gold)" stroke-width="12" stroke-linecap="round">
+    <circle cx="0" cy="0" r="35"/>
+    <path d="M-28-20 0 4l28-24M0 4v27"/>
+  </g>
+  <path d="M198 414h116" stroke="#f5d774" stroke-width="8" stroke-linecap="round"/>
+  <text x="256" y="457" text-anchor="middle" fill="#ffe69b" font-family="Arial,sans-serif" font-size="31" font-weight="800" letter-spacing="7">DRIVE SAFE</text>
+</svg>

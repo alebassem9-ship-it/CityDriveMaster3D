@@ -1,7 +1,7 @@
 
 # Driving Academy 3D
 
-An offline-first Android driving school built with Kotlin, a local WebView game, and Three.js. The app is locked to sensor landscape and includes five interactive lessons, instructor scoring, cockpit/chase cameras, touch controls, and local Wi-Fi/hotspot multiplayer.
+An offline-first Android driving school built with Kotlin, a local WebView game, and Three.js. The app is locked to sensor landscape and includes five interactive lessons, instructor scoring, cockpit/chase cameras, touch controls, and local Wi-Fi/hotspot multiplayer. The interface supports 12 languages with automatic device-language detection and saved language preferences, including right-to-left Arabic. Custom high-resolution launcher icons are provided for all Android densities.
 
 ## Build
 

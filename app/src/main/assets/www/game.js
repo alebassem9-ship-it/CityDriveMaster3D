@@ -1,14 +1,45 @@
 (() => {
   "use strict";
 
-  const lessons = [
-    { title: "Cockpit Controls & Starting Off", short: "Seatbelt • gears • city speed • stop lines", goal: "Buckle up, select D and roll safely.", limit: 50, color: 0xb9f16a },
-    { title: "Turn Signals & Safe Lane Changing", short: "Blinkers • mirrors • lane discipline", goal: "Signal before changing lanes.", limit: 50, color: 0x70d9d4 },
-    { title: "Traffic Lights, Crosswalks & Signs", short: "Signals • stop sign • school zone • people", goal: "Approach the signal and obey the rules.", limit: 50, color: 0xf2be61 },
-    { title: "Parallel & Reverse Bay Parking", short: "Reverse gear • mirrors • precision", goal: "Use R and reverse into the marked bay.", limit: 10, color: 0x82a8ff },
-    { title: "Highway & Defensive Night Driving", short: "Following distance • rain • hazards", goal: "Keep space from traffic at highway speed.", limit: 80, color: 0xb896f6 }
+  const translations = window.AcademyTranslations;
+  const supportedLanguages = Object.keys(translations);
+  const detectedLanguage = (navigator.language || "en").split("-")[0].toLowerCase();
+  let currentLanguage = localStorage.getItem("academy.language") ||
+    (supportedLanguages.includes(detectedLanguage) ? detectedLanguage : "en");
+  const t = (key, values = {}) => ((translations[currentLanguage] || translations.en)[key] || translations.en[key] || key)
+    .replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
+  const applyLanguage = (language) => {
+    currentLanguage = supportedLanguages.includes(language) ? language : "en";
+    localStorage.setItem("academy.language", currentLanguage);
+    document.documentElement.lang = currentLanguage;
+    document.documentElement.dir = currentLanguage === "ar" ? "rtl" : "ltr";
+    $("language-select").value = currentLanguage;
+    $("language-select").setAttribute("aria-label", t("language"));
+    $("room-close").setAttribute("aria-label", t("close"));
+    document.querySelectorAll("[data-i18n]").forEach((element) => {
+      const key = element.dataset.i18n;
+      element.textContent = t(key);
+    });
+    $("player-name").placeholder = currentLanguage === "ar" ? "سائق المدينة" : t("driverName");
+    if (!$("player-name").dataset.customized) $("player-name").value = t("driver");
+    $("room-status").textContent = t("roomStatus");
+    $("signal-left").setAttribute("aria-label", `${t("left")} ${t("signalOn", { side: "" })}`);
+    $("signal-right").setAttribute("aria-label", `${t("right")} ${t("signalOn", { side: "" })}`);
+    $("mirror-left").setAttribute("aria-label", `${t("mirror")} ${t("left")}`);
+    $("mirror-right").setAttribute("aria-label", `${t("mirror")} ${t("right")}`);
+  };
+  const savedLanguage = localStorage.getItem("academy.language");
+  const languageToUse = savedLanguage || (supportedLanguages.includes(detectedLanguage) ? detectedLanguage : "en");
+  const lessonKeys = [
+    ["lesson1Title","lesson1Short","lesson1Goal",50,0xb9f16a],
+    ["lesson2Title","lesson2Short","lesson2Goal",50,0x70d9d4],
+    ["lesson3Title","lesson3Short","lesson3Goal",50,0xf2be61],
+    ["lesson4Title","lesson4Short","lesson4Goal",10,0x82a8ff],
+    ["lesson5Title","lesson5Short","lesson5Goal",80,0xb896f6]
   ];
+  const lessons = lessonKeys.map(([title, short, goal, limit, color]) => ({ title, short, goal, limit, color }));
   const $ = (id) => document.getElementById(id);
+  applyLanguage(languageToUse);
   const menu = $("menu");
   const hud = $("hud");
   const scene = new THREE.Scene();
@@ -54,25 +85,6 @@
   for (const x of [-1.5, 1.5]) {
     for (let z = 12; z > -280; z -= 10) box(scene, x, .02, z, .13, .025, 4.5, mats.lane);
   }
-  if (activeLesson === 4) {
-    npcs.forEach((npc, index) => {
-      const gap = car.position.z - npc.position.z;
-      if (gap > 2.2 && gap < 8 && Math.abs(car.position.x - npc.position.x) < 1.5 &&
-        speed * .55 > npc.userData.speed + 20 && !followingAlerts.has(index)) {
-        followingAlerts.add(index);
-        violation("Following too closely. Ease off and leave a safe gap.", "lane", 8);
-      }
-      if (gap > 14) followingAlerts.delete(index);
-    });
-  }
-  if (activeLesson === 3) {
-    cones.forEach((cone) => {
-      if (Math.abs(cone.position.z - car.position.z) < 1.2 &&
-        Math.abs(cone.position.x - car.position.x) < 1.1 && speed > 1) {
-        violation("Cone touched. Slow down and realign before reversing.", "collision", 15);
-      }
-    });
-  }
   function startMultiplayerDrive() {
     driving = true;
     activeLesson = -1;
@@ -86,10 +98,10 @@
     scene.fog.near = 55; scene.fog.far = 235;
     scene.children.find((child) => child.isHemisphereLight).intensity = 2.2;
     rain.visible = false;
-    $("hud-lesson").textContent = `MULTIPLAYER • ROOM ${roomCode}`;
-    $("objective").textContent = "Drive together, respect the rules, and keep a clean score.";
+    $("hud-lesson").textContent = t("roomCreated", { code: roomCode });
+    $("objective").textContent = t("roomDescription");
     $("limit").textContent = "80";
-    $("seatbelt").classList.add("on"); $("seatbelt").querySelector("b").textContent = "ON";
+    $("seatbelt").classList.add("on"); $("seatbelt").querySelector("b").textContent = t("on");
     $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "D"));
   }
 
@@ -301,17 +313,23 @@
   function renderLessons() {
     $("lesson-list").innerHTML = lessons.map((lesson, index) => {
       const done = localStorage.getItem(`academy.lesson.${index}`) === "done";
-      const unlocked = index === 0 || localStorage.getItem(`academy.lesson.${index - 1}`) === "done";
-      return `<button class="lesson-card" data-lesson="${index}" ${unlocked ? "" : "disabled"}>
-        <span class="lesson-number">0${index + 1}</span><span><span class="lesson-title">${lesson.title}</span><span class="lesson-subtitle">${lesson.short}</span></span>
-        <span class="lesson-state ${done ? "done" : ""}">${done ? "★ COMPLETE" : unlocked ? "START →" : "🔒"}</span></button>`;
+      return `<article class="lesson-card">
+        <span class="lesson-number">0${index + 1}</span><span><span class="lesson-title">${t(lesson.title)}</span><span class="lesson-subtitle">${t(lesson.short)}</span></span>
+        <span class="lesson-actions"><button class="lesson-start" data-lesson="${index}">${t("startLesson")}</button><span class="lesson-state ${done ? "done" : ""}">${done ? t("complete") : ""}</span></span></article>`;
     }).join("");
     const completed = lessons.filter((_, index) => localStorage.getItem(`academy.lesson.${index}`) === "done").length;
     $("license-progress").style.width = `${completed * 20}%`;
-    $("license-label").textContent = completed === 5 ? "Full city license" : completed >= 3 ? "Provisional license" : completed >= 1 ? "Learner permit+" : "Learner permit";
-    document.querySelectorAll(".lesson-card").forEach((button) => button.addEventListener("click", () => startLesson(Number(button.dataset.lesson))));
+    $("license-label").textContent = completed === 5 ? t("fullLicense") : completed >= 3 ? t("provisional") : completed >= 1 ? t("learnerPlus") : t("learner");
+    document.querySelectorAll(".lesson-start").forEach((button) => button.addEventListener("click", () => startLesson(Number(button.dataset.lesson))));
   }
   renderLessons();
+  $("language-select").addEventListener("change", (event) => {
+    applyLanguage(event.target.value);
+    renderLessons();
+    $("camera-toggle").textContent = t(cameraMode === "chase" ? "chaseCam" : "cockpitCam");
+    $("steering-toggle").textContent = t(steeringMode === "wheel" ? "useButtons" : "useWheel");
+  });
+  $("player-name").addEventListener("input", () => { $("player-name").dataset.customized = "true"; });
 
   function tell(message, important = false) {
     $("instructor-message").textContent = message;
@@ -345,13 +363,13 @@
     car.position.set(0, 0, 0); car.rotation.y = 0; lastLane = 0;
     $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
     $("report").classList.add("hidden");
-    $("hud-lesson").textContent = `LESSON 0${index + 1}`;
-    $("objective").textContent = lessons[index].goal;
+    $("hud-lesson").textContent = `${t("lesson")} 0${index + 1}`;
+    $("objective").textContent = t(lessons[index].goal);
     $("limit").textContent = lessons[index].limit;
-    $("seatbelt").classList.remove("on"); $("seatbelt").querySelector("b").textContent = "OFF";
+    $("seatbelt").classList.remove("on"); $("seatbelt").querySelector("b").textContent = t("off");
     $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "P"));
     document.querySelectorAll(".round-control").forEach((button) => button.classList.remove("active"));
-    tell("Welcome! Fasten your seatbelt before moving.", true);
+    tell(t("welcome"), true);
   }
   function stopDriving() {
     driving = false; speed = 0; menu.classList.remove("hidden"); hud.classList.add("hidden");
@@ -362,42 +380,42 @@
   $("exit-drive").addEventListener("click", stopDriving);
   $("camera-toggle").addEventListener("click", () => {
     cameraMode = cameraMode === "chase" ? "cockpit" : "chase";
-    $("camera-toggle").textContent = cameraMode === "chase" ? "CHASE CAM" : "COCKPIT CAM";
+    $("camera-toggle").textContent = t(cameraMode === "chase" ? "chaseCam" : "cockpitCam");
   });
   $("steering-toggle").addEventListener("click", () => {
     steeringMode = steeringMode === "wheel" ? "buttons" : "wheel";
     $("steering-zone").classList.toggle("hidden", steeringMode !== "wheel");
     $("arrow-steering").classList.toggle("hidden", steeringMode !== "buttons");
-    $("steering-toggle").textContent = steeringMode === "wheel" ? "USE BUTTONS" : "USE WHEEL";
+    $("steering-toggle").textContent = t(steeringMode === "wheel" ? "useButtons" : "useWheel");
   });
   $("seatbelt").addEventListener("click", () => {
     seatbeltOn = !seatbeltOn;
     $("seatbelt").classList.toggle("on", seatbeltOn);
-    $("seatbelt").querySelector("b").textContent = seatbeltOn ? "ON" : "OFF";
-    tell(seatbeltOn ? "Seatbelt secured. Good habit, every trip." : "Please fasten your seatbelt before moving.", !seatbeltOn);
+    $("seatbelt").querySelector("b").textContent = t(seatbeltOn ? "on" : "off");
+    tell(seatbeltOn ? t("beltSecured") : t("beltReminder"), !seatbeltOn);
   });
   $("gears").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {
     const next = button.dataset.gear;
-    if (speed > 4 && (next === "P" || next === "R")) { tell("Come to a complete stop before selecting Park or Reverse.", true); return; }
+    if (speed > 4 && (next === "P" || next === "R")) { tell(t("stopBeforeGear"), true); return; }
     currentGear = next;
     $("gears").querySelectorAll("button").forEach((item) => item.classList.toggle("selected", item === button));
-    tell(next === "D" ? "Drive selected. Check your mirrors and move when safe." : `Gear ${next} selected.`);
+    tell(next === "D" ? t("gearDrive") : t("gearSelected", { gear: next }));
   }));
   function setIndicator(which) {
     indicators[which] = !indicators[which];
     const button = $(`signal-${which}`);
     button.classList.toggle("active", indicators[which]);
-    tell(indicators[which] ? `${which === "left" ? "Left" : "Right"} signal on. Check mirrors before moving.` : "Signal cancelled.");
+    tell(indicators[which] ? t("signalOn", { side: t(which) }) : t("signalOff"));
   }
   $("signal-left").addEventListener("click", () => setIndicator("left"));
   $("signal-right").addEventListener("click", () => setIndicator("right"));
   $("mirror-left").addEventListener("click", () => {
-    mirrorsChecked.left = true; $("mirror-left").classList.add("active"); tell("Left mirror checked. Scan the road before changing lanes.");
+    mirrorsChecked.left = true; $("mirror-left").classList.add("active"); tell(t("mirrorChecked", { side: t("left") }));
   });
   $("mirror-right").addEventListener("click", () => {
-    mirrorsChecked.right = true; $("mirror-right").classList.add("active"); tell("Right mirror checked. Scan the road before changing lanes.");
+    mirrorsChecked.right = true; $("mirror-right").classList.add("active"); tell(t("mirrorChecked", { side: t("right") }));
   });
-  $("horn").addEventListener("click", () => { tell("Horn sounded. Use it only to warn others."); toast("BEEP!"); });
+  $("horn").addEventListener("click", () => { tell(t("hornMessage")); toast(t("beep")); });
   $("continue-menu").addEventListener("click", () => { $("report").classList.add("hidden"); stopDriving(); });
 
   const steeringZone = $("steering-zone");
@@ -458,16 +476,35 @@
   }
   function checkRules(dt) {
     const lesson = activeLesson < 0 ? { limit: 80 } : lessons[activeLesson];
+    if (activeLesson === 4) {
+      npcs.forEach((npc, index) => {
+        const gap = car.position.z - npc.position.z;
+        if (gap > 2.2 && gap < 8 && Math.abs(car.position.x - npc.position.x) < 1.5 &&
+          speed * .55 > npc.userData.speed + 20 && !followingAlerts.has(index)) {
+          followingAlerts.add(index);
+          violation(t("followTooClose"), "lane", 8);
+        }
+        if (gap > 14) followingAlerts.delete(index);
+      });
+    }
+    if (activeLesson === 3) {
+      cones.forEach((cone) => {
+        if (Math.abs(cone.position.z - car.position.z) < 1.2 &&
+          Math.abs(cone.position.x - car.position.x) < 1.1 && speed > 1) {
+          violation(t("coneTouched"), "collision", 15);
+        }
+      });
+    }
     if (speed > lesson.limit + 5) {
       elapsed += dt;
-      if (elapsed > 0 && Math.floor(elapsed * 3) !== Math.floor((elapsed - dt) * 3)) violation(`Speeding: keep below ${lesson.limit} km/h.`, "speed", 2);
+      if (elapsed > 0 && Math.floor(elapsed * 3) !== Math.floor((elapsed - dt) * 3)) violation(t("speeding", { limit: lesson.limit }), "speed", 2);
     }
     const nearStop = Math.abs(car.position.z + 30) < 1.1;
     if (nearStop && speed < 2) { stopAtLine = Math.min(2, stopAtLine + dt); }
     if (car.position.z < -31 && !stopLinePassed) {
       stopLinePassed = true;
-      if (stopAtLine < .5) violation("You rolled through the stop line. Stop completely first.", "light", 20);
-      else { tell("Full stop at the line. Nice work."); lightScore = Math.min(100, lightScore + 5); }
+      if (stopAtLine < .5) violation(t("stopLine"), "light", 20);
+      else { tell(t("fullStop")); lightScore = Math.min(100, lightScore + 5); }
     }
     if (car.position.z < -96 && car.position.z > -102) {
       const cycle = (performance.now() / 1000) % 18;
@@ -478,15 +515,15 @@
       });
       if (currentLight === "red" && speed > 3 && !lightViolation) {
         lightViolation = true;
-        violation("Red light ahead. Stop before the crosswalk.", "light", 35);
+        violation(t("redLight"), "light", 35);
       }
       if (currentLight === "green") lightViolation = false;
     }
     const lane = Math.round(car.position.x / 3);
     if (lane !== lastLane && Math.abs(car.position.x) < 3.9) {
-      if (!indicators.left && !indicators.right) violation("Signal before changing lanes and check your mirrors.", "signal", 15);
-      else if (!mirrorsChecked[indicators.left ? "left" : "right"]) violation("Check the side mirror before changing lanes.", "lane", 12);
-      else { turnSignalScore = Math.min(100, turnSignalScore + 2); tell("Signal, mirror check and lane change. Good observation."); }
+      if (!indicators.left && !indicators.right) violation(t("changeLane"), "signal", 15);
+      else if (!mirrorsChecked[indicators.left ? "left" : "right"]) violation(t("mirrorBeforeLane"), "lane", 12);
+      else { turnSignalScore = Math.min(100, turnSignalScore + 2); tell(t("signalMirror")); }
       lastLane = lane;
       indicators.left = false; indicators.right = false;
       mirrorsChecked.left = false; mirrorsChecked.right = false;
@@ -495,16 +532,14 @@
     }
     if (Math.abs(car.position.x) > 5.15) {
       car.position.x = Math.sign(car.position.x) * 5.15;
-      violation("Keep within the lane; the curb is not a driving lane.", "lane", 10);
+      violation(t("curb"), "lane", 10);
     }
     if (speed > 3 && !seatbeltOn) {
       collisionScore = Math.max(0, collisionScore - dt * 3);
-      if (!feedback.includes("Moving without a seatbelt.")) feedback.push("Moving without a seatbelt.");
+      if (!feedback.includes(t("noBelt"))) feedback.push(t("noBelt"));
     }
     if (activeLesson === 3 && car.position.z < -195) {
-      $("objective").textContent = currentGear === "R" ?
-        "Reverse into the bay, align within the lines, and stop." :
-        "Drive beyond the bay, then select R and reverse into it.";
+      $("objective").textContent = t(currentGear === "R" ? "reverseObjective" : "parkingObjective");
       const aligned = Math.abs(car.position.x - 4.1) < 1.1 &&
         car.position.z < -200 && car.position.z > -216 && speed < 1 && currentGear === "R";
       if (aligned) finishLesson();
@@ -522,13 +557,13 @@
     const stars = total >= 88 ? 3 : total >= 68 ? 2 : 1;
     localStorage.setItem(`academy.lesson.${activeLesson}`, "done");
     const rows = [
-      ["Blinker usage", turnSignalScore], ["Speed limit compliance", speedScore],
-      ["Traffic light respect", lightScore], ["Lane discipline", laneScore], ["Zero collisions & safe habits", collisionScore]
+      [t("scoreSignals"), turnSignalScore], [t("scoreSpeed"), speedScore],
+      [t("scoreLights"), lightScore], [t("scoreLanes"), laneScore], [t("scoreSafety"), collisionScore]
     ];
     $("score-rows").innerHTML = rows.map(([name, value]) => `<span>${name}</span><b>${value}/100</b>`).join("");
     $("star-score").innerHTML = [1, 2, 3].map((star) => `<span class="${star <= stars ? "earned" : ""}">★</span>`).join("");
-    $("report-verdict").textContent = `${stars} star${stars > 1 ? "s" : ""} • ${total}/100 • ${stars === 3 ? "Excellent, exam-ready driving." : stars === 2 ? "Solid progress. Review the instructor notes." : "Keep practicing these road skills."}`;
-    $("feedback").textContent = feedback.length ? `Instructor feedback: ${feedback.slice(0, 4).join(" ")}` : "Instructor feedback: A calm, observant drive. You followed the road rules and handled the car with care.";
+    $("report-verdict").textContent = `${stars} ★ • ${total}/100 • ${t(stars === 3 ? "excellent" : stars === 2 ? "solid" : "practice")}`;
+    $("feedback").textContent = feedback.length ? `${t("feedbackPrefix")} ${feedback.slice(0, 4).join(" ")}` : t("defaultFeedback");
     $("report").classList.remove("hidden");
     $("multiplayer-hud").classList.add("hidden");
   }
@@ -569,7 +604,7 @@
         npc.position.z -= npc.userData.speed / 3.6 * dt;
         if (npc.position.z < -300) npc.position.z = 18 + Math.random() * 50;
         if (Math.abs(npc.position.z - car.position.z) < 2.2 && Math.abs(npc.position.x - car.position.x) < 1.65 && speed > 0) {
-          speed = 0; violation("Collision! Leave a safe following distance.", "collision", 35);
+          speed = 0; violation(t("collision"), "collision", 35);
           car.position.z += 1.8;
         }
       });
@@ -617,7 +652,7 @@
   function sendState() {
     if (!roomSocket || roomSocket.readyState !== WebSocket.OPEN) return;
     const payload = JSON.stringify({
-      type: "state", room: roomCode, id: playerId, name: $("player-name").value.trim() || "Driver",
+      type: "state", room: roomCode, id: playerId, name: $("player-name").value.trim() || t("driver"),
       x: car.position.x, z: car.position.z, speed: Math.round(speed * .55), clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5)
     });
     roomSocket.send(payload);
@@ -645,11 +680,11 @@
     refreshLeaderboard();
   }
   function refreshLeaderboard() {
-    const players = [{ name: $("player-name").value.trim() || "You", clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5), local: true }];
+    const players = [{ name: $("player-name").value.trim() || t("driver"), clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5), local: true }];
     remoteObjects.forEach((player) => players.push({ name: player.name, clean: player.clean, local: false }));
     players.sort((a, b) => b.clean - a.clean);
-    $("player-count").textContent = `${players.length} DRIVER${players.length === 1 ? "" : "S"}`;
-    $("leaderboard").innerHTML = players.map((player, index) => `<div>${index + 1}${index === 0 ? "ST" : index === 1 ? "ND" : "TH"} / ${players.length} &nbsp; ${player.name} <b>${player.clean}</b></div>`).join("");
+    $("player-count").textContent = `${players.length} ${t(players.length === 1 ? "driver" : "drivers")}`;
+    $("leaderboard").innerHTML = players.map((player, index) => `<div>${index + 1} / ${players.length} &nbsp; ${player.name} <b>${player.clean}</b></div>`).join("");
     remoteObjects.forEach((player) => {
       const projected = player.object.position.clone(); projected.y += 1.8; projected.project(camera);
       player.label.style.left = `${(projected.x * .5 + .5) * innerWidth}px`;
@@ -667,9 +702,9 @@
     multiplayer = false;
   }
   window.onRoomReady = (host, port, error) => {
-    if (error || !host) { $("room-status").textContent = error || "Unable to join this room."; $("join-room").disabled = false; return; }
+    if (error || !host) { $("room-status").textContent = error || t("networkError"); $("join-room").disabled = false; return; }
     const url = `ws://${host}:${port}`;
-    $("room-status").textContent = `Room found. Connecting to ${host}…`;
+    $("room-status").textContent = t("roomFound", { host });
     let attempts = 0;
     const connect = () => {
       attempts++;
@@ -677,19 +712,19 @@
         roomSocket = new WebSocket(url);
         roomSocket.onopen = () => {
           clearInterval(roomJoinTimer); roomJoinTimer = null;
-          roomSocket.send(JSON.stringify({ type: "join", room: roomCode, id: playerId, name: $("player-name").value.trim() || "Driver" }));
-          $("room-status").textContent = "Connected. Your friends are joining!";
+          roomSocket.send(JSON.stringify({ type: "join", room: roomCode, id: playerId, name: $("player-name").value.trim() || t("driver") }));
+          $("room-status").textContent = t("connected");
           $("room-dialog").classList.add("hidden");
           multiplayer = true; $("multiplayer-hud").classList.remove("hidden");
-          $("room-label").textContent = `ROOM ${roomCode}`;
+          $("room-label").textContent = t("roomCreated", { code: roomCode });
           startMultiplayerDrive();
         };
         roomSocket.onmessage = onRoomMessage;
         roomSocket.onerror = () => {
-          if (attempts >= 5) { clearInterval(roomJoinTimer); $("room-status").textContent = "Connection failed. Check that both devices share the same Wi-Fi or hotspot."; $("join-room").disabled = false; }
+          if (attempts >= 5) { clearInterval(roomJoinTimer); $("room-status").textContent = t("connectionFailed"); $("join-room").disabled = false; }
         };
-        roomSocket.onclose = () => { if (multiplayer) { $("room-status").textContent = "Room connection lost."; multiplayer = false; } };
-      } catch (_) { if (attempts >= 5) $("room-status").textContent = "WebSocket connection failed."; }
+        roomSocket.onclose = () => { if (multiplayer) { $("room-status").textContent = t("roomLost"); multiplayer = false; } };
+      } catch (_) { if (attempts >= 5) $("room-status").textContent = t("networkError"); }
     };
     connect();
     roomJoinTimer = setInterval(() => {
@@ -702,11 +737,11 @@
   $("room-code").addEventListener("input", (event) => { event.target.value = event.target.value.replace(/\D/g, "").slice(0, 4); });
   $("join-room").addEventListener("click", () => {
     roomCode = $("room-code").value;
-    if (!/^\d{4}$/.test(roomCode)) { $("room-status").textContent = "Enter exactly four digits for your room code."; return; }
-    if (!window.AcademyNative) { $("room-status").textContent = "Local multiplayer requires the Android app."; return; }
+    if (!/^\d{4}$/.test(roomCode)) { $("room-status").textContent = t("invalidCode"); return; }
+    if (!window.AcademyNative) { $("room-status").textContent = t("androidOnly"); return; }
     $("join-room").disabled = true;
-    $("room-status").textContent = "Looking for that room on your local network…";
-    window.AcademyNative.joinRoom(roomCode, $("player-name").value.trim() || "Driver");
+    $("room-status").textContent = t("lookingRoom");
+    window.AcademyNative.joinRoom(roomCode, $("player-name").value.trim() || t("driver"));
   });
   $("room-dialog").addEventListener("click", (event) => { if (event.target === $("room-dialog")) $("room-dialog").classList.add("hidden"); });
 
