@@ -8,6 +8,15 @@
     (supportedLanguages.includes(detectedLanguage) ? detectedLanguage : "en");
   const t = (key, values = {}) => ((translations[currentLanguage] || translations.en)[key] || translations.en[key] || key)
     .replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
+  const carCatalog = window.AcademyCarBuilder;
+  let profileName = localStorage.getItem("academy.driverName") || "";
+  let selectedCar = localStorage.getItem("academy.starterCar") || "Toyota Corolla";
+  let coins = localStorage.getItem("academy.coins") === null ? 500 : Number(localStorage.getItem("academy.coins"));
+  let gold = localStorage.getItem("academy.gold") === null ? 120 : Number(localStorage.getItem("academy.gold"));
+  let carCondition = Number(localStorage.getItem("academy.condition")) || 100;
+  let carPaint = localStorage.getItem("academy.paint") || "";
+  const upgrades = ["Engine", "Brake", "Tire", "Fuel", "Comfort", "Durability"];
+  const upgradeLevels = JSON.parse(localStorage.getItem("academy.upgrades") || "{}");
   const applyLanguage = (language) => {
     currentLanguage = supportedLanguages.includes(language) ? language : "en";
     localStorage.setItem("academy.language", currentLanguage);
@@ -16,6 +25,8 @@
     $("language-select").value = currentLanguage;
     $("language-select").setAttribute("aria-label", t("language"));
     $("room-close").setAttribute("aria-label", t("close"));
+    const settingsLanguage = $("settings-language");
+    if (settingsLanguage) settingsLanguage.value = currentLanguage;
     document.querySelectorAll("[data-i18n]").forEach((element) => {
       const key = element.dataset.i18n;
       element.textContent = t(key);
@@ -87,6 +98,7 @@
   }
   function startMultiplayerDrive() {
     driving = true;
+    cameraMode = "chase"; $("camera-toggle").textContent = "📷";
     activeLesson = -1;
     currentGear = "D"; seatbeltOn = true; speed = 0; steering = 0;
     car.position.set(0, 0, 0); car.rotation.y = 0;
@@ -94,6 +106,8 @@
     indicators = { left: false, right: false };
     lastLane = 0;
     $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+    $("hud").classList.remove("cockpit-view");
+    document.body.classList.add("driving");
     scene.background.set(0x91b7cb); scene.fog.color.set(0x91b7cb); sun.intensity = 3.2;
     scene.fog.near = 55; scene.fog.far = 235;
     scene.children.find((child) => child.isHemisphereLight).intensity = 2.2;
@@ -183,35 +197,19 @@
   camera.position.set(0, 6, 13);
   camera.lookAt(0, 0, -22);
   const car = new THREE.Group(); scene.add(car);
-  const carBody = new THREE.Group(); car.add(carBody);
-  box(carBody, 0, .64, 0, 1.82, .68, 3.55, mat(0x2c9d91, .32, .28), true);
-  const hood = box(carBody, 0, .91, -1.07, 1.74, .22, 1.36, mat(0x45b8a6, .28, .32), true);
-  box(carBody, 0, 1.16, .38, 1.36, .72, 1.78, mat(0x208579, .3, .25), true);
-  box(carBody, 0, 1.19, -.53, 1.42, .59, .91, mats.glass);
-  box(carBody, 0, 1.2, 1.04, 1.43, .56, .8, mats.glass);
-  box(carBody, 0, 1.12, 1.85, 1.95, .16, .26, mat(0x263a40, .35, .5), true);
-  const wheels = [];
-  for (const side of [-1, 1]) {
-    const mirror = box(carBody, side * 1.02, 1.28, -.25, .29, .17, .35, mat(0x24887f, .28, .3), true);
-    mirror.rotation.y = side * .12;
-    for (const z of [-1.18, 1.17]) {
-      const wheel = new THREE.Group(); wheel.position.set(side * .93, .39, z); car.add(wheel);
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(.39, .39, .24, 24), mats.tire);
-      tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .26, 12), mats.rim);
-      rim.rotation.z = Math.PI / 2; wheel.add(rim);
-      for (let spoke = 0; spoke < 5; spoke++) {
-        const bar = box(wheel, side * .137, 0, 0, .04, .34, .055, mats.rim);
-        bar.rotation.x = spoke * Math.PI / 5;
-      }
-      wheels.push(wheel);
-    }
-  }
-  for (const side of [-1, 1]) {
-    const headlight = box(carBody, side * .61, .73, -1.79, .42, .21, .07, mats.lamp);
-    headlight.rotation.y = side * -.05;
-    box(carBody, side * .62, .72, 1.79, .38, .2, .06, mats.brakeLamp);
-  }
+  let carBody = carCatalog.build(THREE, selectedCar, profileName || "DRIVER", carPaint ? Number.parseInt(carPaint.slice(1), 16) : undefined);
+  car.add(carBody);
+  let wheels = carBody.userData.wheels;
+  const navigationArrow = new THREE.Group();
+  const navigationArrowMaterial = new THREE.MeshStandardMaterial({
+    color: 0xbcf36a, emissive: 0x347a24, emissiveIntensity: 1.7, roughness: .3, metalness: .12
+  });
+  const arrowStem = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, 1, 10), navigationArrowMaterial);
+  arrowStem.rotation.x = -Math.PI / 2; arrowStem.position.z = -.48; navigationArrow.add(arrowStem);
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(.34, .58, 4), navigationArrowMaterial);
+  arrowHead.rotation.x = -Math.PI / 2; arrowHead.position.z = -1.13; navigationArrow.add(arrowHead);
+  navigationArrow.visible = false;
+  scene.add(navigationArrow);
   const dashboard = new THREE.Group(); dashboard.position.set(0, .84, -.7); car.add(dashboard);
   box(dashboard, 0, .12, -.1, 1.6, .15, .45, mat(0x202b33));
   const dashWheel = new THREE.Mesh(new THREE.TorusGeometry(.31, .045, 8, 24), mat(0x141b21, .4));
@@ -278,6 +276,12 @@
   let steeringPointer = false;
   let steeringMode = "wheel";
   let cameraMode = "chase";
+  let selectedCareer = -1;
+  let careerRestoreCar = null;
+  let fuelPercent = 100;
+  let steeringSensitivity = 1;
+  let maxKmh = 0;
+  let driftSeconds = 0;
   let speed = 0;
   let distance = 0;
   let indicators = { left: false, right: false };
@@ -290,6 +294,7 @@
   let lightViolation = false;
   let currentLight = "red";
   let elapsed = 0;
+  let driveSeconds = 0;
   let toastTimer = 0;
   let ruleToastTimer = 0;
   let turnSignalScore = 100;
@@ -323,10 +328,204 @@
     document.querySelectorAll(".lesson-start").forEach((button) => button.addEventListener("click", () => startLesson(Number(button.dataset.lesson))));
   }
   renderLessons();
+  const careerModes = ["LANE", "SPEED", "HIGHWAY", "DRIFT", "FUEL", "VIP ESCORT", "PARKING", "BROKEN BRAKE", "TRUCK"];
+  $("career-list").innerHTML = careerModes.map((mode, index) =>
+    `<button class="career-mode" data-career="${index}"><span>0${index + 1}</span><b>${mode}</b><small>CAREER CHALLENGE</small></button>`).join("");
+  const previewRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  previewRenderer.setSize(240, 128);
+  previewRenderer.setPixelRatio(1);
+  const previewScene = new THREE.Scene();
+  previewScene.background = new THREE.Color(0x162638);
+  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x526352, 2.5));
+  const previewLight = new THREE.DirectionalLight(0xffffff, 3);
+  previewLight.position.set(-3, 6, 5); previewScene.add(previewLight);
+  const previewCamera = new THREE.PerspectiveCamera(34, 240 / 128, .1, 40);
+  previewCamera.position.set(4.5, 3.1, 5.7); previewCamera.lookAt(0, .55, 0);
+  function disposeCar(model) {
+    const geometries = new Set(), materials = new Set(), textures = new Set();
+    model.traverse((node) => {
+      if (node.geometry) geometries.add(node.geometry);
+      if (node.material) {
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+          materials.add(material);
+          if (material.map) textures.add(material.map);
+        }
+      }
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    textures.forEach((texture) => texture.dispose());
+    materials.forEach((material) => material.dispose());
+  }
+  function renderCarGallery() {
+    const gallery = $("starter-gallery");
+    gallery.replaceChildren();
+    carCatalog.starterCars.forEach((carSpec, index) => {
+      const card = document.createElement("button");
+      card.type = "button"; card.className = "starter-card";
+      card.dataset.model = carSpec.name;
+      const carImage = carCatalog.build(THREE, carSpec.name, "DRIVER");
+      previewScene.add(carImage); previewRenderer.render(previewScene, previewCamera);
+      const image = document.createElement("img"); image.alt = `${carSpec.name} 3D preview`;
+      image.src = previewRenderer.domElement.toDataURL("image/png");
+      previewScene.remove(carImage);
+      disposeCar(carImage);
+      card.append(image);
+      const detail = document.createElement("span"); detail.className = "starter-details";
+      const title = document.createElement("b"); title.textContent = carSpec.name;
+      const category = document.createElement("small"); category.textContent = `${carSpec.className} · ${carSpec.role}`;
+      const bars = document.createElement("span"); bars.className = "stat-bars";
+      bars.innerHTML = `<span>SPD <i><b style="width:${carSpec.speed}%"></b></i></span><span>HDL <i><b style="width:${carSpec.handling}%"></b></i></span>`;
+      detail.append(title, category, bars); card.append(detail);
+      card.addEventListener("click", () => {
+        $("car-name").value = "";
+        $("car-name").dataset.galleryChoice = carSpec.name;
+        $("setup-selection").textContent = `Selected: ${carSpec.name}`;
+        gallery.querySelectorAll(".starter-card").forEach((item) => item.classList.toggle("selected", item === card));
+      });
+      gallery.append(card);
+    });
+    previewRenderer.dispose();
+    previewRenderer.domElement.remove();
+    const selected = [...$("starter-gallery").querySelectorAll(".starter-card")].find((card) => card.dataset.model === selectedCar);
+    if (selected) selected.classList.add("selected");
+  }
+  carCatalog.popularModels.forEach((name) => {
+    const option = document.createElement("option"); option.value = name; $("car-suggestions").append(option);
+  });
+  renderCarGallery();
+  function rebuildCar() {
+    car.remove(carBody);
+    disposeCar(carBody);
+    carBody = carCatalog.build(THREE, selectedCar, profileName || "DRIVER",
+      carPaint ? Number.parseInt(carPaint.slice(1), 16) : undefined);
+    car.add(carBody);
+    wheels = carBody.userData.wheels;
+    $("dashboard-model").textContent = selectedCar.toLocaleUpperCase();
+    $("garage-car-name").textContent = selectedCar;
+    $("summary-name").textContent = profileName || t("driver");
+    $("summary-car").textContent = selectedCar;
+    const nameLabel = $("local-nameplate");
+    if (nameLabel) nameLabel.textContent = profileName || t("driver");
+  }
+  function openSetup() {
+    $("setup-name").value = profileName;
+    $("car-name").value = "";
+    $("car-name").dataset.galleryChoice = selectedCar;
+    $("setup-selection").textContent = `Selected: ${selectedCar}`;
+    $("starter-gallery").querySelectorAll(".starter-card").forEach((card) => card.classList.toggle("selected", card.dataset.model === selectedCar));
+    $("setup-dialog").classList.remove("hidden");
+    $("setup-name").focus();
+  }
+  function saveSetup() {
+    const name = $("setup-name").value.trim();
+    if (!name) { $("setup-name").focus(); $("setup-name").setCustomValidity("Enter a driver name."); $("setup-name").reportValidity(); return; }
+    $("setup-name").setCustomValidity("");
+    profileName = name.slice(0, 20);
+    const typedCar = $("car-name").value.trim();
+    selectedCar = typedCar || $("car-name").dataset.galleryChoice || "Toyota Corolla";
+    $("player-name").value = profileName;
+    $("player-name").dataset.customized = "true";
+    localStorage.setItem("academy.driverName", profileName);
+    localStorage.setItem("academy.starterCar", selectedCar);
+    localStorage.setItem("academy.profile.complete", "true");
+    $("setup-dialog").classList.add("hidden");
+    rebuildCar();
+  }
+  function renderBalances() {
+    $("gold-count").textContent = gold; $("coin-count").textContent = coins;
+    $("store-gold").textContent = `${gold} G`; $("store-coins").textContent = `${coins} C`;
+    $("condition-value").textContent = `${carCondition}%`;
+  }
+  function renderUpgrades() {
+    $("upgrade-grid").innerHTML = upgrades.map((name) => {
+      const level = Math.min(10, Number(upgradeLevels[name]) || 0);
+      const cost = 40 * (level + 1);
+      return `<button class="upgrade-item" data-upgrade="${name}" ${level === 10 ? "disabled" : ""}><span>${name}</span><b>+${level || 1}${level === 10 ? " MAX" : ` · ${cost} C`}</b><i><b style="width:${level * 10}%"></b></i></button>`;
+    }).join("");
+    $("upgrade-grid").querySelectorAll("[data-upgrade]").forEach((button) => button.addEventListener("click", () => {
+      const name = button.dataset.upgrade, level = Math.min(10, Number(upgradeLevels[name]) || 0);
+      const cost = 40 * (level + 1);
+      if (level >= 10 || coins < cost) { toast("Not enough coins for this upgrade."); return; }
+      coins -= cost; upgradeLevels[name] = level + 1;
+      localStorage.setItem("academy.coins", coins); localStorage.setItem("academy.upgrades", JSON.stringify(upgradeLevels));
+      renderBalances(); renderUpgrades();
+    }));
+  }
+  renderUpgrades(); renderBalances(); rebuildCar();
+  $("setup-name").value = profileName;
+  $("player-name").value = profileName || t("driver");
+  if (profileName) $("player-name").dataset.customized = "true";
+  if (!localStorage.getItem("academy.profile.complete")) openSetup();
+  $("profile-tab").addEventListener("click", openSetup);
+  $("setup-close").addEventListener("click", () => {
+    if (localStorage.getItem("academy.profile.complete")) $("setup-dialog").classList.add("hidden");
+  });
+  $("save-setup").addEventListener("click", saveSetup);
+  $("car-name").addEventListener("input", () => {
+    const value = $("car-name").value.trim();
+    if (value) {
+      $("car-name").dataset.galleryChoice = "";
+      $("setup-selection").textContent = `Custom car: ${value}`;
+      $("starter-gallery").querySelectorAll(".starter-card").forEach((card) => card.classList.remove("selected"));
+    }
+  });
+  $("lessons-tab").addEventListener("click", () => {
+    $("lessons-tab").classList.add("selected"); $("career-tab").classList.remove("selected");
+    $("lesson-list").classList.remove("hidden"); $("career-list").classList.add("hidden");
+  });
+  $("career-tab").addEventListener("click", () => {
+    $("career-tab").classList.add("selected"); $("lessons-tab").classList.remove("selected");
+    $("career-list").classList.remove("hidden"); $("lesson-list").classList.add("hidden");
+  });
+  $("career-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-career]");
+    if (button) startCareer(Number(button.dataset.career));
+  });
+  $("garage-tab").addEventListener("click", () => $("garage-dialog").classList.remove("hidden"));
+  $("store-tab").addEventListener("click", () => $("store-dialog").classList.remove("hidden"));
+  document.querySelectorAll(".coin-packs button").forEach((button) => button.addEventListener("click", () => {
+    const cost = Number(button.dataset.goldCost), reward = Number(button.dataset.coinReward);
+    if (gold < cost) { toast("Not enough gold for this coin pack."); return; }
+    gold -= cost; coins += reward;
+    localStorage.setItem("academy.gold", gold); localStorage.setItem("academy.coins", coins);
+    renderBalances();
+  }));
+  $("settings-tab").addEventListener("click", () => {
+    $("settings-control").value = steeringMode;
+    $("settings-dialog").classList.remove("hidden");
+  });
+  document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () =>
+    $(button.dataset.close).classList.add("hidden")));
+  $("repair-car").addEventListener("click", () => {
+    if (coins < 25) { toast("Not enough coins to repair your car."); return; }
+    coins -= 25; carCondition = 100;
+    localStorage.setItem("academy.coins", coins); localStorage.setItem("academy.condition", carCondition);
+    renderBalances();
+  });
+  $("paint-color").value = carPaint || "#3b9c8a";
+  $("paint-color").addEventListener("input", (event) => {
+    carPaint = event.target.value; localStorage.setItem("academy.paint", carPaint); rebuildCar();
+  });
+  $("settings-language").innerHTML = $("language-select").innerHTML;
+  $("settings-language").value = currentLanguage;
+  $("settings-language").addEventListener("change", (event) => {
+    $("language-select").value = event.target.value;
+    $("language-select").dispatchEvent(new Event("change"));
+  });
+  $("settings-control").addEventListener("change", (event) => {
+    if (steeringMode !== event.target.value) $("steering-toggle").click();
+  });
+  $("settings-sensitivity").addEventListener("input", (event) => {
+    steeringSensitivity = Number(event.target.value) / 100;
+  });
+  $("launch-drive").addEventListener("click", () => {
+    if (!localStorage.getItem("academy.profile.complete")) { openSetup(); return; }
+    startLesson(0);
+  });
   $("language-select").addEventListener("change", (event) => {
     applyLanguage(event.target.value);
     renderLessons();
-    $("camera-toggle").textContent = t(cameraMode === "chase" ? "chaseCam" : "cockpitCam");
+    $("camera-toggle").textContent = "📷";
     $("steering-toggle").textContent = t(steeringMode === "wheel" ? "useButtons" : "useWheel");
   });
   $("player-name").addEventListener("input", () => { $("player-name").dataset.customized = "true"; });
@@ -345,8 +544,11 @@
   }
   function startLesson(index) {
     activeLesson = index; driving = true;
-    currentGear = "P"; seatbeltOn = false; steering = 0; speed = 0;
-    distance = 0; elapsed = 0; stopLinePassed = false; stopAtLine = 0;
+    cameraMode = "chase"; $("camera-toggle").textContent = "📷";
+    selectedCareer = -1; fuelPercent = 100;
+    maxKmh = 0; driftSeconds = 0;
+    currentGear = "D"; seatbeltOn = false; steering = 0; speed = 0;
+    distance = 0; elapsed = 0; driveSeconds = 0; stopLinePassed = false; stopAtLine = 0;
     lightViolation = false; currentLight = "red";
     turnSignalScore = speedScore = lightScore = laneScore = collisionScore = 100;
     feedback = []; indicators = { left: false, right: false };
@@ -362,25 +564,57 @@
     rain.visible = night;
     car.position.set(0, 0, 0); car.rotation.y = 0; lastLane = 0;
     $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+    document.body.classList.add("driving");
+    $("hud").classList.remove("cockpit-view");
     $("report").classList.add("hidden");
     $("hud-lesson").textContent = `${t("lesson")} 0${index + 1}`;
     $("objective").textContent = t(lessons[index].goal);
     $("limit").textContent = lessons[index].limit;
     $("seatbelt").classList.remove("on"); $("seatbelt").querySelector("b").textContent = t("off");
-    $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "P"));
+    $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "D"));
     document.querySelectorAll(".round-control").forEach((button) => button.classList.remove("active"));
     tell(t("welcome"), true);
   }
+  function startCareer(index) {
+    activeLesson = -1; selectedCareer = index; driving = true;
+    cameraMode = "chase"; $("camera-toggle").textContent = "📷";
+    careerRestoreCar = null;
+    if (index === 8 && carBody.userData.spec.shape !== "truck") {
+      careerRestoreCar = selectedCar;
+      selectedCar = "Volvo FH Truck";
+      rebuildCar();
+    }
+    currentGear = "D"; seatbeltOn = true; steering = 0; speed = 0;
+    distance = 0; elapsed = 0; driveSeconds = 0; fuelPercent = 100;
+    maxKmh = 0; driftSeconds = 0;
+    turnSignalScore = speedScore = lightScore = laneScore = collisionScore = 100;
+    feedback = []; indicators = { left: false, right: false }; lastLane = 0;
+    car.position.set(0, 0, 0); car.rotation.y = 0;
+    $("menu").classList.add("hidden"); $("hud").classList.remove("hidden");
+    document.body.classList.add("driving");
+    $("hud").classList.remove("cockpit-view");
+    $("hud-lesson").textContent = `CAREER ${String(index + 1).padStart(2, "0")}`;
+    $("objective").textContent = `${careerModes[index]} CHALLENGE`;
+    $("limit").textContent = index === 1 || index === 2 ? "100" : "80";
+    $("seatbelt").classList.add("on"); $("seatbelt").querySelector("b").textContent = t("on");
+    $("gears").querySelectorAll("button").forEach((button) => button.classList.toggle("selected", button.dataset.gear === "D"));
+  }
   function stopDriving() {
     driving = false; speed = 0; menu.classList.remove("hidden"); hud.classList.add("hidden");
+    document.body.classList.remove("driving");
+    if (careerRestoreCar) {
+      selectedCar = careerRestoreCar; careerRestoreCar = null; rebuildCar();
+    }
     if (roomSocket) leaveRoom();
     multiplayer = false; $("multiplayer-hud").classList.add("hidden");
     renderLessons();
   }
   $("exit-drive").addEventListener("click", stopDriving);
   $("camera-toggle").addEventListener("click", () => {
-    cameraMode = cameraMode === "chase" ? "cockpit" : "chase";
-    $("camera-toggle").textContent = t(cameraMode === "chase" ? "chaseCam" : "cockpitCam");
+    cameraMode = cameraMode === "chase" ? "cockpit" : cameraMode === "cockpit" ? "overhead" : "chase";
+    $("camera-toggle").textContent = "📷";
+    $("camera-toggle").title = `${cameraMode === "cockpit" ? "1st Person Cockpit" : cameraMode === "overhead" ? "High Overhead" : "3rd Person Chase"} · tap to change`;
+    $("hud").classList.toggle("cockpit-view", cameraMode === "cockpit");
   });
   $("steering-toggle").addEventListener("click", () => {
     steeringMode = steeringMode === "wheel" ? "buttons" : "wheel";
@@ -409,6 +643,14 @@
   }
   $("signal-left").addEventListener("click", () => setIndicator("left"));
   $("signal-right").addEventListener("click", () => setIndicator("right"));
+  $("dash-left").addEventListener("click", () => setIndicator("left"));
+  $("dash-right").addEventListener("click", () => setIndicator("right"));
+  $("dash-hazard").addEventListener("click", () => {
+    const enabled = !indicators.left || !indicators.right;
+    indicators.left = enabled; indicators.right = enabled;
+    $("signal-left").classList.toggle("active", enabled); $("signal-right").classList.toggle("active", enabled);
+    tell(enabled ? "Hazard lights on." : "Hazard lights off.");
+  });
   $("mirror-left").addEventListener("click", () => {
     mirrorsChecked.left = true; $("mirror-left").classList.add("active"); tell(t("mirrorChecked", { side: t("left") }));
   });
@@ -433,8 +675,8 @@
   steeringZone.addEventListener("pointermove", (event) => {
     if (!steeringPointer) return;
     event.preventDefault();
-    const horizontal = (event.clientX - dragStartX) * 1.22;
-    const rotary = angleDelta(pointerAngle(event, steeringZone.getBoundingClientRect()), dragStartAngle) * 55;
+    const horizontal = (event.clientX - dragStartX) * 1.22 * steeringSensitivity;
+    const rotary = angleDelta(pointerAngle(event, steeringZone.getBoundingClientRect()), dragStartAngle) * 55 * steeringSensitivity;
     steering = THREE.MathUtils.clamp(dragStartValue + (Math.abs(horizontal) > Math.abs(rotary) ? horizontal : rotary), -140, 140);
     steeringWheel.style.transform = `rotate(${steering}deg)`;
   });
@@ -470,6 +712,12 @@
     if (key === "light" && lightScore > 0) lightScore = Math.max(0, lightScore - penalty);
     if (key === "lane" && laneScore > 0) laneScore = Math.max(0, laneScore - penalty);
     if (key === "collision" && collisionScore > 0) collisionScore = Math.max(0, collisionScore - penalty);
+    if (key === "collision") {
+      const durabilityLevel = Math.min(10, Number(upgradeLevels.Durability) || 0);
+      carCondition = Math.max(0, carCondition - Math.max(1, Math.round((penalty / 5) * (1 - durabilityLevel * .06))));
+      localStorage.setItem("academy.condition", carCondition);
+      renderBalances();
+    }
     if (key === "signal" && turnSignalScore > 0) turnSignalScore = Math.max(0, turnSignalScore - penalty);
     if (!feedback.includes(message)) feedback.push(message);
     toast(message);
@@ -548,6 +796,40 @@
     if (activeLesson === 1 && car.position.z < -60 && distance > 20) finishLesson();
     if (activeLesson === 2 && car.position.z < -110 && stopLinePassed) finishLesson();
     if (activeLesson === 4 && car.position.z < -140 && distance > 100) finishLesson();
+    if (activeLesson < 0 && selectedCareer >= 0) {
+      const parked = Math.abs(car.position.x - 4.1) < 1.1 &&
+        car.position.z < -200 && car.position.z > -216 && speed < 1 && currentGear === "R";
+      const completed = [
+        distance > 40 && laneScore >= 70,
+        maxKmh >= 48 && distance > 35,
+        distance > 120,
+        driftSeconds >= 2 && distance > 30,
+        distance > 65 && fuelPercent > 70,
+        distance > 95 && collisionScore >= 80,
+        parked,
+        stopLinePassed && stopAtLine >= .5,
+        distance > 65
+      ][selectedCareer];
+      if (completed) finishCareer();
+    }
+  }
+  function finishCareer() {
+    if (!driving || selectedCareer < 0) return;
+    driving = false;
+    const total = Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5);
+    const stars = total >= 88 ? 3 : total >= 68 ? 2 : 1;
+    coins += 80;
+    localStorage.setItem("academy.coins", coins);
+    renderBalances();
+    $("report-driver").textContent = `${profileName || t("driver")} · ${selectedCar}`;
+    $("score-rows").innerHTML = [
+      ["Challenge", careerModes[selectedCareer]], [t("scoreSafety"), total]
+    ].map(([name, value]) => `<span>${name}</span><b>${value}</b>`).join("");
+    $("star-score").innerHTML = [1, 2, 3].map((star) => `<span class="${star <= stars ? "earned" : ""}">★</span>`).join("");
+    $("report-verdict").textContent = `${stars} ★ • ${total}/100 • ${t("excellent")}`;
+    $("feedback").textContent = "Career challenge complete. Your reward is 80 coins.";
+    $("report").classList.remove("hidden");
+    $("multiplayer-hud").classList.add("hidden");
   }
   function finishLesson() {
     if (!driving || activeLesson < 0) return;
@@ -556,6 +838,9 @@
     const total = Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5);
     const stars = total >= 88 ? 3 : total >= 68 ? 2 : 1;
     localStorage.setItem(`academy.lesson.${activeLesson}`, "done");
+    coins += 50;
+    localStorage.setItem("academy.coins", coins);
+    renderBalances();
     const rows = [
       [t("scoreSignals"), turnSignalScore], [t("scoreSpeed"), speedScore],
       [t("scoreLights"), lightScore], [t("scoreLanes"), laneScore], [t("scoreSafety"), collisionScore]
@@ -563,6 +848,7 @@
     $("score-rows").innerHTML = rows.map(([name, value]) => `<span>${name}</span><b>${value}/100</b>`).join("");
     $("star-score").innerHTML = [1, 2, 3].map((star) => `<span class="${star <= stars ? "earned" : ""}">★</span>`).join("");
     $("report-verdict").textContent = `${stars} ★ • ${total}/100 • ${t(stars === 3 ? "excellent" : stars === 2 ? "solid" : "practice")}`;
+    $("report-driver").textContent = `${profileName || t("driver")} · ${selectedCar}`;
     $("feedback").textContent = feedback.length ? `${t("feedbackPrefix")} ${feedback.slice(0, 4).join(" ")}` : t("defaultFeedback");
     $("report").classList.remove("hidden");
     $("multiplayer-hud").classList.add("hidden");
@@ -580,17 +866,34 @@
     let throttle = gasPressed ? 1 : 0;
     const direction = currentGear === "R" ? -1 : currentGear === "D" ? 1 : 0;
     if (currentGear === "P" || currentGear === "N") throttle = 0;
-    const targetSpeed = throttle ? 108 : 0;
+    if (fuelPercent <= 0) throttle = 0;
+    const engineLevel = Math.min(10, Number(upgradeLevels.Engine) || 0);
+    const brakeLevel = Math.min(10, Number(upgradeLevels.Brake) || 0);
+    const tireLevel = Math.min(10, Number(upgradeLevels.Tire) || 0);
+    const fuelLevel = Math.min(10, Number(upgradeLevels.Fuel) || 0);
+    const targetSpeed = throttle ? 72 + carBody.userData.spec.speed * .55 + engineLevel * 4 : 0;
     speed += (targetSpeed * throttle - speed) * dt * (throttle ? 1.05 : .3);
-    if (brakePressed) speed = Math.max(0, speed - 68 * dt);
+    if (brakePressed) speed = Math.max(0, speed - 68 * dt * (1 + brakeLevel * .08) * (selectedCareer === 7 ? .42 : 1));
     if (speed < .25) speed = 0;
     const kmh = speed * (activeLesson === 4 ? .95 : .55);
     $("speed").textContent = Math.round(kmh);
+    maxKmh = Math.max(maxKmh, kmh);
+    if (selectedCareer === 3 && Math.abs(steering) > 65 && kmh > 20) driftSeconds += dt;
+    if (driving) {
+      driveSeconds += dt;
+      fuelPercent = Math.max(0, fuelPercent - (gasPressed ? dt * .025 : dt * .004) * Math.max(.35, 1 - fuelLevel * .06));
+      $("drive-timer").textContent = `${String(Math.floor(driveSeconds / 60)).padStart(2, "0")}:${String(Math.floor(driveSeconds % 60)).padStart(2, "0")}`;
+      $("fuel-value").textContent = fuelPercent > 66 ? "F" : fuelPercent > 25 ? "½" : "E";
+      $("lane-progress").style.height = `${Math.min(100, (Math.abs(car.position.z) / 220) * 100)}%`;
+    }
+    $("dashboard-speed").textContent = `${Math.round(kmh)} km/h`;
+    $("dashboard-fuel").style.width = `${fuelPercent}%`;
+    $("dashboard-needle").style.transform = `rotate(${Math.min(kmh / 160, 1) * 120 - 60}deg)`;
     const steeringForce = steering / 140;
     const travel = speed * dt * (.55 / 3.6);
     if (driving) {
       car.position.z -= travel * direction;
-      car.position.x += steeringForce * dt * (1.1 + kmh / 36) * direction;
+      car.position.x += steeringForce * dt * (.8 + kmh / 45) * (carBody.userData.spec.handling / 75) * (1 + tireLevel * .06) * direction;
       car.rotation.y = THREE.MathUtils.lerp(car.rotation.y, -steeringForce * .18 * direction, dt * 5);
       distance += Math.abs(travel);
       if (Math.abs(steeringForce) > .08) {
@@ -628,10 +931,14 @@
       }
       rainGeometry.attributes.position.needsUpdate = true;
     }
+    navigationArrow.visible = driving;
+    navigationArrow.position.set(car.position.x, 3, car.position.z - 2.5);
+    navigationArrow.rotation.y = car.rotation.y;
     blinkClock += dt;
   }
   function updateCamera(dt) {
     const target = new THREE.Vector3();
+    const comfortLevel = Math.min(10, Number(upgradeLevels.Comfort) || 0);
     if (cameraMode === "cockpit") {
       target.set(car.position.x, 1.8, car.position.z + .42);
       camera.position.lerp(target, 1 - Math.exp(-dt * 9));
@@ -639,40 +946,58 @@
       camera.rotation.y = car.rotation.y;
       camera.rotation.x = -.04;
       dashboard.visible = true;
+    } else if (cameraMode === "overhead") {
+      dashboard.visible = false;
+      target.set(car.position.x, 19, car.position.z + 2.5);
+      camera.position.lerp(target, 1 - Math.exp(-dt * 4));
+      camera.lookAt(car.position.x, 0, car.position.z - 3);
     } else {
       dashboard.visible = false;
       target.set(car.position.x + steering * .008, 3.9, car.position.z + 8.6);
-      camera.position.lerp(target, 1 - Math.exp(-dt * 4.2));
+      camera.position.lerp(target, 1 - Math.exp(-dt * (4.2 + comfortLevel * .15)));
       const look = new THREE.Vector3(car.position.x, 1.15, car.position.z - 8);
       camera.lookAt(look);
     }
   }
 
   const remoteObjects = new Map();
+  const localNameLabel = document.createElement("div");
+  localNameLabel.id = "local-nameplate";
+  localNameLabel.className = "nameplate local-nameplate";
+  localNameLabel.textContent = profileName || t("driver");
+  document.body.appendChild(localNameLabel);
   function sendState() {
     if (!roomSocket || roomSocket.readyState !== WebSocket.OPEN) return;
     const payload = JSON.stringify({
-      type: "state", room: roomCode, id: playerId, name: $("player-name").value.trim() || t("driver"),
+      type: "state", room: roomCode, id: playerId, name: profileName || $("player-name").value.trim() || t("driver"), car: selectedCar,
       x: car.position.x, z: car.position.z, speed: Math.round(speed * .55), clean: Math.round((turnSignalScore + speedScore + lightScore + laneScore + collisionScore) / 5)
     });
     roomSocket.send(payload);
   }
-  function createRemote(id, name) {
+  function createRemote(id, name, carName = "Toyota Corolla") {
     if (remoteObjects.has(id)) return remoteObjects.get(id);
-    const object = makeNpc(0x6a83c3, 0, 0, 0);
+    const object = carCatalog.build(THREE, carName, name);
+    scene.add(object);
     const label = document.createElement("div");
     label.className = "nameplate";
     label.textContent = name;
     document.body.appendChild(label);
-    const entry = { object, label, name, speed: 0, clean: 100 };
+    const entry = { object, label, name, carName, speed: 0, clean: 100 };
     remoteObjects.set(id, entry); return entry;
   }
   function onRoomMessage(event) {
     let message;
     try { message = JSON.parse(event.data); } catch (_) { return; }
     if (message.type !== "state" || message.room !== roomCode || message.id === playerId) return;
-    const remote = createRemote(String(message.id), String(message.name || "Driver").slice(0, 20));
+    const remote = createRemote(String(message.id), String(message.name || "Driver").slice(0, 20), String(message.car || "Toyota Corolla"));
     remote.name = String(message.name || "Driver").slice(0, 20);
+    if (remote.carName !== String(message.car || "Toyota Corolla")) {
+      scene.remove(remote.object);
+      disposeCar(remote.object);
+      remote.object = carCatalog.build(THREE, String(message.car), remote.name);
+      remote.carName = String(message.car);
+      scene.add(remote.object);
+    }
     remote.object.position.x = Number(message.x) || 0;
     remote.object.position.z = Number(message.z) || 0;
     remote.speed = Number(message.speed) || 0;
@@ -684,7 +1009,16 @@
     remoteObjects.forEach((player) => players.push({ name: player.name, clean: player.clean, local: false }));
     players.sort((a, b) => b.clean - a.clean);
     $("player-count").textContent = `${players.length} ${t(players.length === 1 ? "driver" : "drivers")}`;
-    $("leaderboard").innerHTML = players.map((player, index) => `<div>${index + 1} / ${players.length} &nbsp; ${player.name} <b>${player.clean}</b></div>`).join("");
+    const leaderboard = $("leaderboard");
+    leaderboard.replaceChildren();
+    players.forEach((player, index) => {
+      const row = document.createElement("div");
+      row.append(document.createTextNode(`${index + 1} / ${players.length}  `));
+      const name = document.createElement("span"); name.textContent = player.name;
+      const score = document.createElement("b"); score.textContent = String(player.clean);
+      row.append(name, document.createTextNode(" "), score);
+      leaderboard.append(row);
+    });
     remoteObjects.forEach((player) => {
       const projected = player.object.position.clone(); projected.y += 1.8; projected.project(camera);
       player.label.style.left = `${(projected.x * .5 + .5) * innerWidth}px`;
@@ -697,7 +1031,7 @@
     roomJoinTimer = null;
     if (roomSocket) { roomSocket.close(); roomSocket = null; }
     if (window.AcademyNative) window.AcademyNative.leaveRoom();
-    remoteObjects.forEach((player) => { scene.remove(player.object); player.label.remove(); });
+    remoteObjects.forEach((player) => { scene.remove(player.object); disposeCar(player.object); player.label.remove(); });
     remoteObjects.clear();
     multiplayer = false;
   }
@@ -712,7 +1046,7 @@
         roomSocket = new WebSocket(url);
         roomSocket.onopen = () => {
           clearInterval(roomJoinTimer); roomJoinTimer = null;
-          roomSocket.send(JSON.stringify({ type: "join", room: roomCode, id: playerId, name: $("player-name").value.trim() || t("driver") }));
+          roomSocket.send(JSON.stringify({ type: "join", room: roomCode, id: playerId, name: profileName || $("player-name").value.trim() || t("driver"), car: selectedCar }));
           $("room-status").textContent = t("connected");
           $("room-dialog").classList.add("hidden");
           multiplayer = true; $("multiplayer-hud").classList.remove("hidden");
@@ -753,6 +1087,13 @@
     lastTime = now;
     updateCar(dt);
     updateCamera(dt);
+    if (!driving && !$("garage-dialog").classList.contains("hidden")) car.rotation.y += dt * .45;
+    if (driving) {
+      const projected = car.position.clone(); projected.y += 1.9; projected.project(camera);
+      localNameLabel.style.left = `${(projected.x * .5 + .5) * innerWidth}px`;
+      localNameLabel.style.top = `${(-projected.y * .5 + .5) * innerHeight}px`;
+      localNameLabel.style.display = projected.z < 1 && cameraMode !== "cockpit" ? "block" : "none";
+    } else localNameLabel.style.display = "none";
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $("instructor").style.opacity = ".76"; }
     if (ruleToastTimer > 0) { ruleToastTimer -= dt; if (ruleToastTimer <= 0) $("rule-toast").classList.add("hidden"); }
     if (indicators.left || indicators.right) {
